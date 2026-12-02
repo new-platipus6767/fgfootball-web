@@ -1,0 +1,25 @@
+{
+  "firestore": [
+    {
+      "database": "ai-studio-android-3d61ce6f-adc9-4335-8d83-6ab3bcc89964",
+      "rules": "firestore.rules"
+    }
+  ],
+  "hosting": {
+    "public": "fgfootball-apk-web",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ]
+  },
+  "emulators": {
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8085
+    },
+    "ui": {
+      "enabled": false
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "FGFootBall",
+  "description": "Fútbol en directo: resultados, clasificaciones, 1ª y 2ª RFEF, fichas de jugadores, estadísticas, noticias y fichajes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

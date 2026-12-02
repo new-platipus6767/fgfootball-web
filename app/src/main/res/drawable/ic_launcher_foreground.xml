@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="22"
+        android:translateY="22">
+        <!-- FG Letters -->
+        <path
+            android:fillColor="#090D18"
+            android:pathData="M16,16h17l-1.4,5H21.1l-1,3.6h8.8l-1.3,4.7h-8.8L17,36h-6zM52.4,16l-1.3,5H42l-2.7,10h6.9l0.8,-3.1h-4.4l1.1,-4.1h10L50.3,36H36.8l-3.2,-4.5 3.2,-11.8 4.7,-3.7z" />
+        <!-- Soccer Ball Circle -->
+        <path
+            android:fillColor="#F9F0E8"
+            android:pathData="M32,38.2 A8.8,8.8 0 1,1 31.99,38.2 Z" />
+        <!-- Soccer Ball Seams -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M32,38.5v4.8m8.1,1.1 -4.7,1.5m1.9,8.1 -3,-4m-7.7,4 3,-4m-5.8,-5.6 4.8,1.5"
+            android:strokeColor="#090D18"
+            android:strokeWidth="1.5" />
+        <!-- Soccer Ball Center Pentagon -->
+        <path
+            android:fillColor="#090D18"
+            android:pathData="M32,42.3l4.5,3.3 -1.7,5.2h-5.6l-1.7,-5.2z" />
+        <!-- Soccer Ball Outer Ring -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M32,38.2 A8.8,8.8 0 1,1 31.99,38.2 Z"
+            android:strokeColor="#090D18"
+            android:strokeWidth="1.8" />
+    </group>
+</vector>

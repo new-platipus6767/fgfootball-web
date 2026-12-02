@@ -1,0 +1,241 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.handle is string && data.handle.size() >= 1 && data.handle.size() <= 40 &&
+             data.defaultLeagueId is string && data.defaultLeagueId.size() >= 1 && data.defaultLeagueId.size() <= 40 &&
+             data.themeMode is string && data.themeMode in ['DARK', 'LIGHT', 'SYSTEM'] &&
+             data.alertScope is string && data.alertScope in ['ALL', 'FAVORITES', 'OFF'] &&
+             (!('avatarUri' in data) || data.avatarUri == null || (data.avatarUri is string && data.avatarUri.size() <= 600)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFavoriteTeam(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.shortName is string && data.shortName.size() >= 1 && data.shortName.size() <= 60 &&
+             data.logo is string && data.logo.size() <= 500 &&
+             data.leagueId is string && data.leagueId.size() >= 1 && data.leagueId.size() <= 40 &&
+             data.rfefClub is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFavoritePlayer(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.detail is string && data.detail.size() <= 120 &&
+             data.leagueId is string && data.leagueId.size() >= 1 && data.leagueId.size() <= 40 &&
+             data.photoUrl is string && data.photoUrl.size() <= 600 &&
+             data.rfefPlayer is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSavedNews(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
+             data.description is string && data.description.size() <= 1500 &&
+             data.dateIso is string && data.dateIso.size() <= 60 &&
+             data.imageUrl is string && data.imageUrl.size() <= 600 &&
+             data.articleUrl is string && data.articleUrl.size() <= 600 &&
+             data.byline is string && data.byline.size() <= 120 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidYouthClub(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.categoryTitle is string && data.categoryTitle.size() >= 1 && data.categoryTitle.size() <= 120 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLineup(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.formation is string && data.formation.size() >= 1 && data.formation.size() <= 20 &&
+             data.side is string && data.side.size() >= 1 && data.side.size() <= 30 &&
+             data.teamName is string && data.teamName.size() <= 100 &&
+             data.players is list && data.players.size() <= 25 &&
+             (data.players.size() == 0 || data.players[0] is map) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRumour(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.description is string && data.description.size() <= 1500 &&
+             data.statusName is string && data.statusName in ['CONFIRMED', 'RUMOUR', 'SCOUTING'] &&
+             data.source is string && data.source.size() >= 1 && data.source.size() <= 100 &&
+             data.dateIso is string && data.dateIso.size() >= 1 && data.dateIso.size() <= 60 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- USER PROFILE & SUBCOLLECTIONS ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'handle', 'defaultLeagueId', 'themeMode', 'alertScope', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'handle', 'defaultLeagueId', 'themeMode', 'alertScope', 'avatarUri', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'defaultLeagueId', 'themeMode', 'alertScope', 'avatarUri', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /favoriteTeams/{teamId} {
+        allow get: if isOwner(userId) && isValidId(teamId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(teamId) &&
+                         incoming().keys().hasAll(['name', 'shortName', 'logo', 'leagueId', 'rfefClub', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'shortName', 'logo', 'leagueId', 'rfefClub', 'createdAt', 'updatedAt']) &&
+                         isValidFavoriteTeam(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(teamId) &&
+                         isValidFavoriteTeam(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'shortName', 'logo', 'leagueId', 'rfefClub', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(teamId);
+      }
+
+      match /favoritePlayers/{playerId} {
+        allow get: if isOwner(userId) && isValidId(playerId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(playerId) &&
+                         incoming().keys().hasAll(['name', 'detail', 'leagueId', 'photoUrl', 'rfefPlayer', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'detail', 'leagueId', 'photoUrl', 'rfefPlayer', 'createdAt', 'updatedAt']) &&
+                         isValidFavoritePlayer(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(playerId) &&
+                         isValidFavoritePlayer(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'detail', 'leagueId', 'photoUrl', 'rfefPlayer', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(playerId);
+      }
+
+      match /savedNews/{newsId} {
+        allow get: if isOwner(userId) && isValidId(newsId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(newsId) &&
+                         incoming().keys().hasAll(['title', 'description', 'dateIso', 'imageUrl', 'articleUrl', 'byline', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['title', 'description', 'dateIso', 'imageUrl', 'articleUrl', 'byline', 'createdAt', 'updatedAt']) &&
+                         isValidSavedNews(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(newsId) &&
+                         isValidSavedNews(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'dateIso', 'imageUrl', 'articleUrl', 'byline', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(newsId);
+      }
+
+      match /youthClubs/{clubId} {
+        allow get: if isOwner(userId) && isValidId(clubId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(clubId) &&
+                         incoming().keys().hasAll(['name', 'categoryTitle', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'categoryTitle', 'createdAt', 'updatedAt']) &&
+                         isValidYouthClub(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(clubId) &&
+                         isValidYouthClub(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'categoryTitle', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(clubId);
+      }
+
+      match /lineups/{lineupId} {
+        allow get: if isOwner(userId) && isValidId(lineupId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(lineupId) &&
+                         incoming().keys().hasAll(['name', 'formation', 'side', 'teamName', 'players', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'formation', 'side', 'teamName', 'players', 'createdAt', 'updatedAt']) &&
+                         isValidLineup(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(lineupId) &&
+                         isValidLineup(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'formation', 'side', 'teamName', 'players', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(lineupId);
+      }
+
+      match /rumours/{rumourId} {
+        allow get: if isOwner(userId) && isValidId(rumourId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(rumourId) &&
+                         incoming().keys().hasAll(['title', 'description', 'statusName', 'source', 'dateIso', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['title', 'description', 'statusName', 'source', 'dateIso', 'createdAt', 'updatedAt']) &&
+                         isValidRumour(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(rumourId) &&
+                         isValidRumour(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'statusName', 'source', 'dateIso', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(rumourId);
+      }
+    }
+  }
+}

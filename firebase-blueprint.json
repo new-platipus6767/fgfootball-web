@@ -1,0 +1,173 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and FGFootBall preferences",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name"
+        },
+        "handle": {
+          "type": "string",
+          "description": "User handle starting with @"
+        },
+        "defaultLeagueId": {
+          "type": "string",
+          "description": "Default competition slug (e.g. esp.1, rfef.1)"
+        },
+        "themeMode": {
+          "type": "string",
+          "enum": ["DARK", "LIGHT", "SYSTEM"],
+          "description": "Preferred visual theme"
+        },
+        "alertScope": {
+          "type": "string",
+          "enum": ["ALL", "FAVORITES", "OFF"],
+          "description": "Goal alert notification scope"
+        },
+        "avatarUri": {
+          "type": "string",
+          "description": "Optional avatar URI or photo URL"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["userId", "displayName", "handle", "defaultLeagueId", "themeMode", "alertScope", "createdAt", "updatedAt"]
+    },
+    "FavoriteTeam": {
+      "title": "FavoriteTeam",
+      "description": "Followed football club stored under a user profile",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "shortName": { "type": "string" },
+        "logo": { "type": "string" },
+        "leagueId": { "type": "string" },
+        "rfefClub": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "shortName", "logo", "leagueId", "rfefClub", "createdAt", "updatedAt"]
+    },
+    "FavoritePlayer": {
+      "title": "FavoritePlayer",
+      "description": "Followed footballer stored under a user profile",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "detail": { "type": "string" },
+        "leagueId": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "rfefPlayer": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "detail", "leagueId", "photoUrl", "rfefPlayer", "createdAt", "updatedAt"]
+    },
+    "SavedNews": {
+      "title": "SavedNews",
+      "description": "Bookmarked football news article",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "dateIso": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "articleUrl": { "type": "string" },
+        "byline": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "dateIso", "imageUrl", "articleUrl", "byline", "createdAt", "updatedAt"]
+    },
+    "YouthClub": {
+      "title": "YouthClub",
+      "description": "Followed Futbol Base (RFCyLF) youth club",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "categoryTitle": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "categoryTitle", "createdAt", "updatedAt"]
+    },
+    "TacticalLineupDoc": {
+      "title": "TacticalLineupDoc",
+      "description": "Saved tactical board formation and player node positions",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "formation": { "type": "string" },
+        "side": { "type": "string" },
+        "teamName": { "type": "string" },
+        "players": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "formation", "side", "teamName", "players", "createdAt", "updatedAt"]
+    },
+    "UserRumour": {
+      "title": "UserRumour",
+      "description": "User-submitted transfer rumour",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "statusName": {
+          "type": "string",
+          "enum": ["CONFIRMED", "RUMOUR", "SCOUTING"]
+        },
+        "source": { "type": "string" },
+        "dateIso": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "statusName", "source", "dateIso", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile and app preferences"
+    },
+    "/users/{userId}/favoriteTeams/{teamId}": {
+      "schema": { "$ref": "#/entities/FavoriteTeam" },
+      "description": "Clubs followed by the user"
+    },
+    "/users/{userId}/favoritePlayers/{playerId}": {
+      "schema": { "$ref": "#/entities/FavoritePlayer" },
+      "description": "Players followed by the user"
+    },
+    "/users/{userId}/savedNews/{newsId}": {
+      "schema": { "$ref": "#/entities/SavedNews" },
+      "description": "News articles bookmarked by the user"
+    },
+    "/users/{userId}/youthClubs/{clubId}": {
+      "schema": { "$ref": "#/entities/YouthClub" },
+      "description": "RFCyLF youth clubs followed by the user"
+    },
+    "/users/{userId}/lineups/{lineupId}": {
+      "schema": { "$ref": "#/entities/TacticalLineupDoc" },
+      "description": "Tactical board lineups saved by the user"
+    },
+    "/users/{userId}/rumours/{rumourId}": {
+      "schema": { "$ref": "#/entities/UserRumour" },
+      "description": "Transfer rumours posted by the user"
+    }
+  }
+}
