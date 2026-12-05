@@ -9,12 +9,17 @@ import com.example.data.model.*
 import com.example.data.remote.FotMobRfefService
 import com.example.data.repository.FootballRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.Normalizer
 import java.util.Locale
@@ -34,6 +39,16 @@ class DetailViewModel(
 
     private val _liveTeamResults = MutableStateFlow<List<TeamCatalogEntry>>(emptyList())
     val liveTeamResults: StateFlow<List<TeamCatalogEntry>> = _liveTeamResults.asStateFlow()
+
+    val matchingTeamsState: StateFlow<List<TeamCatalogEntry>> = combine(
+        _searchQuery,
+        _teamCatalog,
+        _liveTeamResults
+    ) { query, catalog, liveResults ->
+        computeMatchingTeams(query, catalog, liveResults)
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     private val _youthPlayerSearchQuery = MutableStateFlow("")
     val youthPlayerSearchQuery: StateFlow<String> = _youthPlayerSearchQuery.asStateFlow()
@@ -99,7 +114,7 @@ class DetailViewModel(
     private var nationalCatalogLoaded = false
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             val baseCatalog = repository.rfef.loadTeamCatalog()
             val youthEntries = repository.getYouthClubs().map { club ->
                 TeamCatalogEntry(
@@ -124,7 +139,7 @@ class DetailViewModel(
     private fun ensureNationalCatalogLoaded() {
         if (nationalCatalogLoaded) return
         nationalCatalogLoaded = true
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             val nationalIds = Competitions.NATIONAL.map { it.id }
             val nationalTeams = runCatching {
                 kotlinx.coroutines.coroutineScope {
@@ -145,23 +160,25 @@ class DetailViewModel(
     }
 
     fun syncYouthClubsToCatalog(clubs: List<YouthClub>) {
-        val merged = LinkedHashMap<String, TeamCatalogEntry>()
-        _teamCatalog.value.forEach { merged["${it.leagueId}:${it.id}"] = it }
-        clubs.forEach { club ->
-            val key = "rfef.youth:${club.id}"
-            merged[key] = TeamCatalogEntry(
-                id = club.id,
-                name = club.name,
-                shortName = club.name,
-                abbr = club.abbr,
-                logo = club.logo,
-                leagueId = "rfef.youth",
-                isRfef = false,
-                city = club.city,
-                isYouth = true
-            )
+        viewModelScope.launch(Dispatchers.Default) {
+            val merged = LinkedHashMap<String, TeamCatalogEntry>()
+            _teamCatalog.value.forEach { merged["${it.leagueId}:${it.id}"] = it }
+            clubs.forEach { club ->
+                val key = "rfef.youth:${club.id}"
+                merged[key] = TeamCatalogEntry(
+                    id = club.id,
+                    name = club.name,
+                    shortName = club.name,
+                    abbr = club.abbr,
+                    logo = club.logo,
+                    leagueId = "rfef.youth",
+                    isRfef = false,
+                    city = club.city,
+                    isYouth = true
+                )
+            }
+            _teamCatalog.value = merged.values.toList()
         }
-        _teamCatalog.value = merged.values.toList()
     }
 
     fun updateSearchQuery(query: String) {
@@ -207,18 +224,25 @@ class DetailViewModel(
         Normalizer.normalize(raw.trim().lowercase(Locale.ROOT), Normalizer.Form.NFD)
             .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
 
-    fun matchingTeams(query: String): List<TeamCatalogEntry> {
+    fun matchingTeams(query: String): List<TeamCatalogEntry> =
+        computeMatchingTeams(query, _teamCatalog.value, _liveTeamResults.value)
+
+    private fun computeMatchingTeams(
+        query: String,
+        catalog: List<TeamCatalogEntry>,
+        liveResults: List<TeamCatalogEntry>
+    ): List<TeamCatalogEntry> {
         val clean = normalizeText(query)
         if (clean.length < 2) return emptyList()
         val englishNeedles = NationalTeamsDirectory.englishQueriesFor(clean).map { normalizeText(it) }
-        val localMatches = _teamCatalog.value.filter { team ->
+        val localMatches = catalog.filter { team ->
             val fields = listOf(team.name, team.shortName, team.abbr, team.city, team.aliases).map { normalizeText(it) }
             fields.any { it.contains(clean) } ||
                 englishNeedles.any { en -> fields.any { it.contains(en) } }
         }
         val merged = LinkedHashMap<String, TeamCatalogEntry>()
         val seenNames = HashSet<String>()
-        (localMatches + _liveTeamResults.value).forEach { team ->
+        (localMatches + liveResults).forEach { team ->
             val idKey = "${team.leagueId}:${team.id}"
             val nameKey = "${normalizeText(team.shortName.ifBlank { team.name })}:${team.leagueId}"
             if (!merged.containsKey(idKey) && seenNames.add(nameKey)) {

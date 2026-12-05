@@ -46,6 +46,7 @@ import com.example.R
 import com.example.data.local.LocalAuthResult
 import com.example.data.local.LocalEmailAccount
 import com.example.data.local.LocalEmailAuthRepository
+import com.example.ui.components.FgIcons
 import com.example.ui.theme.BarlowCondensedFontFamily
 import com.example.ui.theme.FgThemeTokens
 import com.example.ui.theme.fgAmbientBackground
@@ -487,7 +488,7 @@ fun AuthScreen(
                             trailingIcon = {
                                 IconButton(onClick = { loginShowPw = !loginShowPw }) {
                                     Icon(
-                                        imageVector = if (loginShowPw) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        imageVector = if (loginShowPw) FgIcons.VisibilityOff else FgIcons.Visibility,
                                         contentDescription = if (loginShowPw) "Ocultar contraseña" else "Mostrar contraseña",
                                         tint = colors.textMuted
                                     )
@@ -603,7 +604,7 @@ fun AuthScreen(
                             trailingIcon = {
                                 IconButton(onClick = { regShowPw1 = !regShowPw1 }) {
                                     Icon(
-                                        imageVector = if (regShowPw1) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        imageVector = if (regShowPw1) FgIcons.VisibilityOff else FgIcons.Visibility,
                                         contentDescription = if (regShowPw1) "Ocultar contraseña" else "Mostrar contraseña",
                                         tint = colors.textMuted
                                     )
@@ -661,7 +662,7 @@ fun AuthScreen(
                             trailingIcon = {
                                 IconButton(onClick = { regShowPw2 = !regShowPw2 }) {
                                     Icon(
-                                        imageVector = if (regShowPw2) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        imageVector = if (regShowPw2) FgIcons.VisibilityOff else FgIcons.Visibility,
                                         contentDescription = if (regShowPw2) "Ocultar contraseña" else "Mostrar contraseña",
                                         tint = colors.textMuted
                                     )
@@ -709,7 +710,7 @@ fun AuthScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Creando cuenta…", fontWeight = FontWeight.Bold)
                             } else {
-                                Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(FgIcons.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Crear cuenta con correo", fontWeight = FontWeight.Bold)
                             }
@@ -749,7 +750,7 @@ fun AuthScreen(
                             trailingIcon = {
                                 IconButton(onClick = { resetShowCur = !resetShowCur }) {
                                     Icon(
-                                        imageVector = if (resetShowCur) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        imageVector = if (resetShowCur) FgIcons.VisibilityOff else FgIcons.Visibility,
                                         contentDescription = "Mostrar contraseña",
                                         tint = colors.textMuted
                                     )
@@ -769,7 +770,7 @@ fun AuthScreen(
                             trailingIcon = {
                                 IconButton(onClick = { resetShowNew = !resetShowNew }) {
                                     Icon(
-                                        imageVector = if (resetShowNew) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        imageVector = if (resetShowNew) FgIcons.VisibilityOff else FgIcons.Visibility,
                                         contentDescription = "Mostrar contraseña",
                                         tint = colors.textMuted
                                     )
@@ -874,7 +875,7 @@ fun AuthScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         Text("Conectando con Google…", fontWeight = FontWeight.Bold)
                     } else {
-                        Icon(Icons.Rounded.Login, contentDescription = "Iniciar sesión con Google", tint = colors.accent, modifier = Modifier.size(20.dp))
+                        Icon(FgIcons.Login, contentDescription = "Iniciar sesión con Google", tint = colors.accent, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(10.dp))
                         Text("Continuar con Google (Nube)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     }

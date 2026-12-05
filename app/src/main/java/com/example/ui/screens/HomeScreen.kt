@@ -3,14 +3,13 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.PersonSearch
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -22,6 +21,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -47,72 +47,94 @@ fun HomeScreen(
     onMatchClick: (MatchEvent) -> Unit,
     onSelectSection: (HomeSection) -> Unit,
     onOpenSearch: () -> Unit,
-    onOpenPlus: () -> Unit
+    onOpenPlus: () -> Unit,
+    bottomContentPadding: Dp = 96.dp
 ) {
     val colors = FgThemeTokens.colors
+    val quickItems = remember(onSelectSection, onOpenSearch, onOpenPlus) {
+        listOf(
+            QuickAccessItem("results", "Resultados", FgIcons.CalendarMonth) { onSelectSection(HomeSection.RESULTADOS) },
+            QuickAccessItem("standings", "Clasificación", FgIcons.TableChart) { onSelectSection(HomeSection.CLASIFICACION) },
+            QuickAccessItem("selecciones", "Selecciones", FgIcons.Public) { onSelectSection(HomeSection.SELECCIONES) },
+            QuickAccessItem("stats", "Estadísticas", FgIcons.BarChart) { onSelectSection(HomeSection.ESTADISTICAS) },
+            QuickAccessItem("news", "Noticias", FgIcons.Newspaper) { onSelectSection(HomeSection.NOTICIAS) },
+            QuickAccessItem("transfers", "Fichajes", FgIcons.SwapHoriz) { onSelectSection(HomeSection.FICHAJES) },
+            QuickAccessItem("player_search", "Ficha Jugador", FgIcons.PersonSearch, onOpenSearch),
+            QuickAccessItem("youth", "Fútbol Base", FgIcons.School) { onSelectSection(HomeSection.FUTBOL_BASE) },
+            QuickAccessItem("plus", "Plus", FgIcons.AutoAwesome, onOpenPlus)
+        )
+    }
+    val columns = if (isWideLayout) 3 else 2
+    val quickRows = remember(quickItems, columns) { quickItems.chunked(columns) }
 
-    Column(
+    LazyColumn(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .testTag("home_screen"),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(bottom = bottomContentPadding),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Hero Card matching fgfootball.lovable.app
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("hero_card"),
-            shape = RoundedCornerShape(20.dp),
-            color = colors.surface.copy(alpha = 0.88f),
-            border = BorderStroke(1.dp, colors.line)
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 22.dp)) {
-                Text(
-                    text = buildAnnotatedString {
-                        withStyle(SpanStyle(color = colors.text, fontWeight = FontWeight.ExtraBold)) {
-                            append(stringResource(id = R.string.hero_title_white))
-                            append(" ")
-                        }
-                        withStyle(SpanStyle(color = colors.accent, fontWeight = FontWeight.ExtraBold)) {
-                            append(stringResource(id = R.string.hero_title_accent))
-                        }
-                    },
-                    fontFamily = BarlowCondensedFontFamily,
-                    fontSize = 36.sp,
-                    lineHeight = 38.sp
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = stringResource(id = R.string.hero_subtitle),
-                    color = colors.textMuted,
-                    style = MaterialTheme.typography.bodyMedium
-                )
+        item(key = "hero_card") {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("hero_card"),
+                shape = RoundedCornerShape(20.dp),
+                color = colors.surface.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, colors.line)
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 22.dp)) {
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = colors.text, fontWeight = FontWeight.ExtraBold)) {
+                                append(stringResource(id = R.string.hero_title_white))
+                                append(" ")
+                            }
+                            withStyle(SpanStyle(color = colors.accent, fontWeight = FontWeight.ExtraBold)) {
+                                append(stringResource(id = R.string.hero_title_accent))
+                            }
+                        },
+                        fontFamily = BarlowCondensedFontFamily,
+                        fontSize = 36.sp,
+                        lineHeight = 38.sp
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(id = R.string.hero_subtitle),
+                        color = colors.textMuted,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
             }
         }
 
-        // Live section header
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(colors.accent)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "${stringResource(id = R.string.section_live_prefix)} · ${activeCompetition.shortName}",
-                color = colors.text,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
+        item(key = "live_header") {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 2.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(colors.accent)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "${stringResource(id = R.string.section_live_prefix)} · ${activeCompetition.shortName}",
+                    color = colors.text,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
 
         when (eventsState) {
             is UiState.Loading -> {
-                LoadingCard()
+                item(key = "home_loading") { LoadingCard() }
             }
             is UiState.Error -> {
-                EmptyOrErrorCard(message = eventsState.message, onRetry = onRetry)
+                item(key = "home_error") { EmptyOrErrorCard(message = eventsState.message, onRetry = onRetry) }
             }
             is UiState.Success -> {
                 val allEvents = eventsState.data
@@ -121,54 +143,57 @@ fun HomeScreen(
                 val isLaLigaUnified = activeCompetition.id == "esp.1"
 
                 if (liveEvents.isEmpty()) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("no_live_matches_box"),
-                        shape = RoundedCornerShape(14.dp),
-                        color = colors.surface.copy(alpha = 0.72f),
-                        border = BorderStroke(1.dp, colors.line)
-                    ) {
-                        Text(
-                            text = stringResource(id = R.string.no_live_matches),
-                            color = colors.textMuted,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
-                        )
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        liveEvents.forEach { ev ->
-                            MatchScoreCard(
-                                event = ev,
-                                onClick = { onMatchClick(ev) },
-                                showLeagueBadge = isLaLigaUnified
+                    item(key = "no_live_matches") {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("no_live_matches_box"),
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.surface.copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, colors.line)
+                        ) {
+                            Text(
+                                text = stringResource(id = R.string.no_live_matches),
+                                color = colors.textMuted,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
                             )
                         }
                     }
+                } else {
+                    items(liveEvents, key = { "live_${it.leagueId}_${it.id}" }) { ev ->
+                        MatchScoreCard(
+                            event = ev,
+                            onClick = { onMatchClick(ev) },
+                            showLeagueBadge = isLaLigaUnified
+                        )
+                    }
                 }
 
-                // Partidos de la jornada
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = stringResource(id = R.string.section_matchday_games),
-                    color = colors.text,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                item(key = "matchday_header") {
+                    Text(
+                        text = stringResource(id = R.string.section_matchday_games),
+                        color = colors.text,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
 
                 if (nonLiveEvents.isEmpty()) {
-                    EmptyOrErrorCard(
-                        message = "No hay partidos próximos programados en esta jornada.",
-                        onRetry = onRetry
-                    )
+                    item(key = "no_non_live") {
+                        EmptyOrErrorCard(
+                            message = "No hay partidos próximos programados en esta jornada.",
+                            onRetry = onRetry
+                        )
+                    }
                 } else if (isLaLigaUnified) {
                     val groupedByTier = nonLiveEvents.groupBy { it.leagueId }
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Competitions.SPANISH_LEAGUE_IDS.forEach { tierId ->
-                            val tierEvents = prioritizeMatchdayEvents(groupedByTier[tierId].orEmpty()).take(6)
-                            if (tierEvents.isNotEmpty()) {
-                                val tierComp = Competitions.get(tierId)
+                    Competitions.SPANISH_LEAGUE_IDS.forEach { tierId ->
+                        val tierEvents = prioritizeMatchdayEvents(groupedByTier[tierId].orEmpty()).take(6)
+                        if (tierEvents.isNotEmpty()) {
+                            val tierComp = Competitions.get(tierId)
+                            item(key = "tier_header_$tierId") {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.padding(top = 4.dp)
@@ -186,79 +211,62 @@ fun HomeScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    tierEvents.forEach { ev ->
-                                        MatchScoreCard(event = ev, onClick = { onMatchClick(ev) })
-                                    }
-                                }
+                            }
+                            items(tierEvents, key = { "${tierId}_${it.id}" }) { ev ->
+                                MatchScoreCard(event = ev, onClick = { onMatchClick(ev) })
                             }
                         }
                     }
                 } else {
                     val matchdayEvents = prioritizeMatchdayEvents(nonLiveEvents).take(10)
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        matchdayEvents.forEach { ev ->
-                            MatchScoreCard(event = ev, onClick = { onMatchClick(ev) })
-                        }
+                    items(matchdayEvents, key = { "md_${it.leagueId}_${it.id}" }) { ev ->
+                        MatchScoreCard(event = ev, onClick = { onMatchClick(ev) })
                     }
                 }
 
-                val sourceText = when {
-                    activeCompetition.id == "esp.1" -> "Datos: ESPN y FotMob · RFEF"
-                    activeCompetition.isRfef -> {
-                        if (isFallback) "Datos: FotMob · RFEF (copia local)" else stringResource(id = R.string.source_fotmob_rfef)
+                item(key = "source_caption") {
+                    val sourceText = when {
+                        activeCompetition.id == "esp.1" -> "Datos: ESPN y FotMob · RFEF"
+                        activeCompetition.isRfef -> {
+                            if (isFallback) "Datos: FotMob · RFEF (copia local)" else stringResource(id = R.string.source_fotmob_rfef)
+                        }
+                        else -> stringResource(id = R.string.source_espn)
                     }
-                    else -> stringResource(id = R.string.source_espn)
+                    Text(
+                        text = sourceText,
+                        color = colors.textFaint,
+                        style = MaterialTheme.typography.labelSmall,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
-                Text(
-                    text = sourceText,
-                    color = colors.textFaint,
-                    style = MaterialTheme.typography.labelSmall,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
         }
 
-        // Accesos rápidos grid matching screenshot
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = stringResource(id = R.string.section_quick_access),
-            color = colors.text,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-        )
+        item(key = "quick_access_header") {
+            Text(
+                text = stringResource(id = R.string.section_quick_access),
+                color = colors.text,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
 
-        val quickItems = listOf(
-            QuickAccessItem("results", "Resultados", Icons.Outlined.CalendarMonth) { onSelectSection(HomeSection.RESULTADOS) },
-            QuickAccessItem("standings", "Clasificación", Icons.Outlined.TableChart) { onSelectSection(HomeSection.CLASIFICACION) },
-            QuickAccessItem("selecciones", "Selecciones", Icons.Outlined.Public) { onSelectSection(HomeSection.SELECCIONES) },
-            QuickAccessItem("stats", "Estadísticas", Icons.Outlined.BarChart) { onSelectSection(HomeSection.ESTADISTICAS) },
-            QuickAccessItem("news", "Noticias", Icons.Outlined.Newspaper) { onSelectSection(HomeSection.NOTICIAS) },
-            QuickAccessItem("transfers", "Fichajes", Icons.Outlined.SwapHoriz) { onSelectSection(HomeSection.FICHAJES) },
-            QuickAccessItem("player_search", "Ficha Jugador", Icons.Rounded.PersonSearch, onOpenSearch),
-            QuickAccessItem("youth", "Fútbol Base", Icons.Outlined.School) { onSelectSection(HomeSection.FUTBOL_BASE) },
-            QuickAccessItem("plus", "Plus", Icons.Rounded.AutoAwesome, onOpenPlus)
-        )
-
-        val columns = if (isWideLayout) 3 else 2
-        val rows = quickItems.chunked(columns)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            rows.forEach { rowItems ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    rowItems.forEach { item ->
-                        QuickAccessCard(
-                            item = item,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    if (rowItems.size < columns) {
-                        repeat(columns - rowItems.size) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
+        items(quickRows, key = { row -> row.joinToString("_") { it.id } }) { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                rowItems.forEach { item ->
+                    QuickAccessCard(
+                        item = item,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (rowItems.size < columns) {
+                    repeat(columns - rowItems.size) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }

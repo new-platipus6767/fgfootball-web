@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +18,7 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -35,12 +39,19 @@ import com.example.data.model.MatchEvent
 import com.example.data.model.MatchState
 import com.example.data.model.TeamCatalogEntry
 import com.example.ui.components.FgAiLogo
+import com.example.ui.components.FgIcons
 import com.example.ui.components.TeamCrest
 import com.example.ui.theme.FgThemeTokens
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+
+private val aiMatchFmt = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue(): SimpleDateFormat = SimpleDateFormat("dd/MM HH:mm", Locale("es", "ES")).apply {
+        timeZone = TimeZone.getTimeZone("Europe/Madrid")
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -53,190 +64,77 @@ fun AiAssistantScreen(
     onSendMessage: (String) -> Unit,
     onClearChat: () -> Unit,
     onTeamClick: (TeamCatalogEntry) -> Unit,
-    onMatchClick: (MatchEvent) -> Unit
+    onMatchClick: (MatchEvent) -> Unit,
+    bottomContentPadding: Dp = 96.dp
 ) {
     val colors = FgThemeTokens.colors
     val isBusy = streamingState is AiStreamUpdate.Loading || streamingState is AiStreamUpdate.Streaming
 
-    val footballPrompts = listOf(
-        "¿Cuándo juega el Pucela?",
-        "¿Cuándo juega el Real Madrid?",
-        "¿Cómo va la clasificación?",
-        "¿Quién es el pichichi?"
-    )
-    val appGuidePrompts = listOf(
-        "¿Cómo uso la Pizarra táctica?",
-        "¿Cómo sigo a mi equipo favorito?",
-        "¿Dónde veo 1ª y 2ª RFEF?",
-        "¿Cómo traduzco las noticias?"
-    )
+    val footballPrompts = remember {
+        listOf(
+            "¿Cuándo juega el Pucela?",
+            "¿Cuándo juega el Real Madrid?",
+            "¿Cómo va la clasificación?",
+            "¿Quién es el pichichi?"
+        )
+    }
+    val appGuidePrompts = remember {
+        listOf(
+            "¿Cómo uso la Pizarra táctica?",
+            "¿Cómo sigo a mi equipo favorito?",
+            "¿Dónde veo 1ª y 2ª RFEF?",
+            "¿Cómo traduzco las noticias?"
+        )
+    }
 
-    Column(
+    LazyColumn(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .testTag("ai_assistant_screen"),
+        contentPadding = PaddingValues(bottom = bottomContentPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Header card
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = colors.surface,
-            border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.35f))
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FgAiLogo(
-                    size = 44.dp,
-                    selected = true
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.ai_tab_title),
-                        color = colors.text,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Horarios en directo (ej. Pucela, Barça, Atleti) y guía completa de FGFootBall · $activeLeagueName",
-                        color = colors.textMuted,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                if (messages.isNotEmpty() || isBusy) {
-                    IconButton(
-                        onClick = onClearChat,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("ai_clear_chat_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteSweep,
-                            contentDescription = stringResource(R.string.ai_clear_chat),
-                            tint = colors.textMuted
-                        )
-                    }
-                }
-            }
-        }
-
-        // Conversation thread
-        if (messages.isNotEmpty() || streamingState != null) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("ai_chat_thread"),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                messages.forEach { msg ->
-                    AiMessageBubble(
-                        message = msg,
-                        onTeamClick = onTeamClick,
-                        onMatchClick = onMatchClick,
-                        onRetry = if (msg.isError) {
-                            {
-                                val prevUser = messages.lastOrNull { it.isUser }?.text
-                                if (!prevUser.isNullOrBlank()) onSendMessage(prevUser)
-                            }
-                        } else null
-                    )
-                }
-
-                when (streamingState) {
-                    is AiStreamUpdate.Loading -> AiStreamingBubble(
-                        statusNote = streamingState.statusNote,
-                        partialText = "",
-                        contextLabel = streamingState.contextLabel
-                    )
-                    is AiStreamUpdate.Streaming -> AiStreamingBubble(
-                        statusNote = "Escribiendo respuesta…",
-                        partialText = streamingState.text,
-                        contextLabel = streamingState.contextLabel
-                    )
-                    else -> Unit
-                }
-            }
-        }
-
-        // Composer card
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = colors.surface,
-            border = BorderStroke(1.dp, colors.lineStrong)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+        item(key = "ai_header") {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.35f))
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedTextField(
-                        value = input,
-                        onValueChange = onInputChange,
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.ai_input_hint),
-                                color = colors.textFaint,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        },
-                        maxLines = 3,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(
-                            onSend = {
-                                if (!isBusy && input.isNotBlank()) {
-                                    onSendMessage(input)
-                                }
-                            }
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("ai_chat_input"),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = colors.accent,
-                            unfocusedBorderColor = colors.line,
-                            focusedTextColor = colors.text,
-                            unfocusedTextColor = colors.text,
-                            focusedContainerColor = colors.surface2,
-                            unfocusedContainerColor = colors.surface2
-                        )
+                    FgAiLogo(
+                        size = 44.dp,
+                        selected = true
                     )
-
-                    FilledIconButton(
-                        onClick = { onSendMessage(input) },
-                        enabled = !isBusy && input.isNotBlank(),
-                        modifier = Modifier
-                            .size(50.dp)
-                            .testTag("ai_send_button"),
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = colors.accent,
-                            contentColor = colors.activePillText,
-                            disabledContainerColor = colors.surface3,
-                            disabledContentColor = colors.textFaint
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.ai_tab_title),
+                            color = colors.text,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
                         )
-                    ) {
-                        if (isBusy) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = colors.accent
-                            )
-                        } else {
+                        Text(
+                            text = "Horarios en directo (ej. Pucela, Barça, Atleti) y guía completa de FGFootBall · $activeLeagueName",
+                            color = colors.textMuted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    if (messages.isNotEmpty() || isBusy) {
+                        IconButton(
+                            onClick = onClearChat,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("ai_clear_chat_button")
+                        ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Send,
-                                contentDescription = stringResource(R.string.ai_send)
+                                imageVector = FgIcons.DeleteSweep,
+                                contentDescription = stringResource(R.string.ai_clear_chat),
+                                tint = colors.textMuted
                             )
                         }
                     }
@@ -244,44 +142,166 @@ fun AiAssistantScreen(
             }
         }
 
-        // Quick-prompt chips (always handy when starting, compact footer afterwards)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = "Fútbol en directo y horarios",
-                color = colors.accent,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                footballPrompts.forEach { prompt ->
-                    AiPromptChip(
-                        label = prompt,
-                        enabled = !isBusy,
-                        onClick = { onSendMessage(prompt) }
+        if (messages.isNotEmpty()) {
+            items(messages, key = { it.id }) { msg ->
+                AiMessageBubble(
+                    message = msg,
+                    onTeamClick = onTeamClick,
+                    onMatchClick = onMatchClick,
+                    onRetry = if (msg.isError) {
+                        {
+                            val prevUser = messages.lastOrNull { it.isUser }?.text
+                            if (!prevUser.isNullOrBlank()) onSendMessage(prevUser)
+                        }
+                    } else null
+                )
+            }
+        }
+
+        when (streamingState) {
+            is AiStreamUpdate.Loading -> {
+                item(key = "ai_stream_loading") {
+                    AiStreamingBubble(
+                        statusNote = streamingState.statusNote,
+                        partialText = "",
+                        contextLabel = streamingState.contextLabel
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "Preguntas sobre cómo usar la app",
-                color = colors.textMuted,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                appGuidePrompts.forEach { prompt ->
-                    AiPromptChip(
-                        label = prompt,
-                        enabled = !isBusy,
-                        onClick = { onSendMessage(prompt) }
+            is AiStreamUpdate.Streaming -> {
+                item(key = "ai_stream_active") {
+                    AiStreamingBubble(
+                        statusNote = "Escribiendo respuesta…",
+                        partialText = streamingState.text,
+                        contextLabel = streamingState.contextLabel
                     )
+                }
+            }
+            else -> Unit
+        }
+
+        item(key = "ai_composer") {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.lineStrong)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = input,
+                            onValueChange = onInputChange,
+                            placeholder = {
+                                Text(
+                                    text = stringResource(R.string.ai_input_hint),
+                                    color = colors.textFaint,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            },
+                            maxLines = 3,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(
+                                onSend = {
+                                    if (!isBusy && input.isNotBlank()) {
+                                        onSendMessage(input)
+                                    }
+                                }
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("ai_chat_input"),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = colors.accent,
+                                unfocusedBorderColor = colors.line,
+                                focusedTextColor = colors.text,
+                                unfocusedTextColor = colors.text,
+                                focusedContainerColor = colors.surface2,
+                                unfocusedContainerColor = colors.surface2
+                            )
+                        )
+
+                        FilledIconButton(
+                            onClick = { onSendMessage(input) },
+                            enabled = !isBusy && input.isNotBlank(),
+                            modifier = Modifier
+                                .size(50.dp)
+                                .testTag("ai_send_button"),
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = colors.accent,
+                                contentColor = colors.activePillText,
+                                disabledContainerColor = colors.surface3,
+                                disabledContentColor = colors.textFaint
+                            )
+                        ) {
+                            if (isBusy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = colors.accent
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                                    contentDescription = stringResource(R.string.ai_send)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "ai_prompts") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Fútbol en directo y horarios",
+                    color = colors.accent,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    footballPrompts.forEach { prompt ->
+                        AiPromptChip(
+                            label = prompt,
+                            enabled = !isBusy,
+                            onClick = { onSendMessage(prompt) }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Preguntas sobre cómo usar la app",
+                    color = colors.textMuted,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    appGuidePrompts.forEach { prompt ->
+                        AiPromptChip(
+                            label = prompt,
+                            enabled = !isBusy,
+                            onClick = { onSendMessage(prompt) }
+                        )
+                    }
                 }
             }
         }
@@ -310,7 +330,7 @@ private fun AiPromptChip(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.Rounded.AutoAwesome,
+                imageVector = FgIcons.AutoAwesome,
                 contentDescription = null,
                 tint = colors.accent,
                 modifier = Modifier.size(15.dp)
@@ -372,7 +392,7 @@ private fun AiMessageBubble(
                 ) {
                     if (message.isError) {
                         Icon(
-                            imageVector = Icons.Rounded.ErrorOutline,
+                            imageVector = FgIcons.ErrorOutline,
                             contentDescription = null,
                             tint = colors.live,
                             modifier = Modifier.size(16.dp)
@@ -511,9 +531,7 @@ private fun AiEntityShortcuts(
     val colors = FgThemeTokens.colors
     if (matchedTeams.isEmpty() && matchedMatches.isEmpty()) return
 
-    val fmt = SimpleDateFormat("dd/MM HH:mm", Locale("es", "ES")).apply {
-        timeZone = TimeZone.getTimeZone("Europe/Madrid")
-    }
+    val fmt = aiMatchFmt.get()!!
 
     Column(
         modifier = Modifier.padding(top = 4.dp),
@@ -555,7 +573,7 @@ private fun AiEntityShortcuts(
                             }
                             Spacer(modifier = Modifier.width(4.dp))
                             Icon(
-                                imageVector = Icons.Rounded.ChevronRight,
+                                imageVector = FgIcons.ChevronRight,
                                 contentDescription = "Ver ficha de ${team.name}",
                                 tint = colors.accent,
                                 modifier = Modifier.size(16.dp)
@@ -608,7 +626,7 @@ private fun AiEntityShortcuts(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Icon(
-                                imageVector = Icons.Rounded.ChevronRight,
+                                imageVector = FgIcons.ChevronRight,
                                 contentDescription = "Ver partido",
                                 tint = colors.textMuted,
                                 modifier = Modifier.size(16.dp)

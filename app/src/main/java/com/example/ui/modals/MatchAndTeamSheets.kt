@@ -11,7 +11,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -197,7 +196,7 @@ fun MatchDetailDialog(
                                     modifier = Modifier.fillMaxWidth(),
                                     border = BorderStroke(1.dp, colors.accent)
                                 ) {
-                                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = colors.accent)
+                                    Icon(FgIcons.OpenInNew, contentDescription = null, tint = colors.accent)
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text("Abrir ficha oficial en FotMob", color = colors.accent)
                                 }
@@ -447,7 +446,7 @@ fun TeamDetailDialog(
                                 modifier = Modifier.testTag("team_follow_button")
                             ) {
                                 Icon(
-                                    imageVector = if (isFollowing) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                                    imageVector = if (isFollowing) Icons.Rounded.Star else FgIcons.StarOutline,
                                     contentDescription = stringResource(id = R.string.cd_favorite),
                                     tint = if (isFollowing) colors.warn else colors.textMuted
                                 )
@@ -777,7 +776,7 @@ fun TeamDetailDialog(
                                                             style = MaterialTheme.typography.labelSmall
                                                         )
                                                     }
-                                                    Icon(Icons.Rounded.ChevronRight, contentDescription = "Abrir ficha", tint = colors.accent)
+                                                    Icon(FgIcons.ChevronRight, contentDescription = "Abrir ficha", tint = colors.accent)
                                                 }
                                             }
                                         }

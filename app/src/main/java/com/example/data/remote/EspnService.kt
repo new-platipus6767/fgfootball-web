@@ -1,9 +1,10 @@
 package com.example.data.remote
 
 import com.example.data.model.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -55,13 +56,24 @@ class EspnService {
                 "https://a.espncdn.com/i/headshots/soccer/players/full/$id.png"
             } else ""
 
+        private val isoParseFormats = object : ThreadLocal<List<SimpleDateFormat>>() {
+            override fun initialValue(): List<SimpleDateFormat> {
+                val utc = TimeZone.getTimeZone("UTC")
+                return listOf("yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm'Z'", "yyyy-MM-dd'T'HH:mm:ssXXX").map {
+                    SimpleDateFormat(it, Locale.US).apply { timeZone = utc }
+                }
+            }
+        }
+
+        private val ymdFormat = object : ThreadLocal<SimpleDateFormat>() {
+            override fun initialValue(): SimpleDateFormat = SimpleDateFormat("yyyyMMdd", Locale.US)
+        }
+
         fun parseEpoch(iso: String?): Long {
             if (iso.isNullOrBlank()) return 0L
-            val patterns = listOf("yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm'Z'", "yyyy-MM-dd'T'HH:mm:ssXXX")
-            for (pattern in patterns) {
+            val formats = isoParseFormats.get() ?: return 0L
+            for (sdf in formats) {
                 runCatching {
-                    val sdf = SimpleDateFormat(pattern, Locale.US)
-                    sdf.timeZone = TimeZone.getTimeZone("UTC")
                     sdf.parse(iso)?.time?.let { return it }
                 }
             }
@@ -74,16 +86,23 @@ class EspnService {
 
     private suspend fun getCachedJson(url: String, ttlMs: Long): JSONObject? {
         val now = System.currentTimeMillis()
-        cache[url]?.let { if (it.expiresAt > now) return JSONObject(it.payload) }
+        cache[url]?.let { entry ->
+            if (entry.expiresAt > now) {
+                return withContext(Dispatchers.Default) {
+                    runCatching { JSONObject(entry.payload) }.getOrNull()
+                }
+            }
+        }
         val json = HttpClientProvider.fetchJson(url) ?: return null
+        val serialized = withContext(Dispatchers.Default) { json.toString() }
         if (cache.size > 200) cache.clear()
-        cache[url] = CacheEntry(now + ttlMs, json.toString())
+        cache[url] = CacheEntry(now + ttlMs, serialized)
         return json
     }
 
     fun clearCache() = cache.clear()
 
-    suspend fun scoreboard(leagueId: String, dateYmd: String? = null): Pair<Int?, List<MatchEvent>> = coroutineScope {
+    suspend fun scoreboard(leagueId: String, dateYmd: String? = null): Pair<Int?, List<MatchEvent>> = withContext(Dispatchers.Default) {
         fun parseScoreboardJson(json: JSONObject?): Pair<Int?, List<MatchEvent>> {
             if (json == null) return null to emptyList()
             val leaguesArr = json.optJSONArray("leagues")
@@ -102,10 +121,10 @@ class EspnService {
         if (!dateYmd.isNullOrBlank()) {
             val url = "$WEB/site/v2/sports/soccer/$leagueId/scoreboard?dates=$dateYmd"
             val json = getCachedJson(url, 20_000L)
-            return@coroutineScope parseScoreboardJson(json)
+            return@withContext parseScoreboardJson(json)
         }
 
-        val sdf = SimpleDateFormat("yyyyMMdd", Locale.US)
+        val sdf = ymdFormat.get()!!
         val cal = Calendar.getInstance()
         val today = sdf.format(cal.time)
         cal.add(Calendar.DAY_OF_YEAR, 10)
@@ -133,11 +152,11 @@ class EspnService {
         (defYear ?: upYear) to merged.values.toList()
     }
 
-    suspend fun seasonGames(leagueId: String): List<MatchEvent> = coroutineScope {
+    suspend fun seasonGames(leagueId: String): List<MatchEvent> = withContext(Dispatchers.Default) {
         val scoreUrl = "$WEB/site/v2/sports/soccer/$leagueId/scoreboard"
-        val baseJson = getCachedJson(scoreUrl, 120_000L) ?: return@coroutineScope emptyList()
+        val baseJson = getCachedJson(scoreUrl, 120_000L) ?: return@withContext emptyList()
         val lgObj = baseJson.optJSONArray("leagues")?.optJSONObject(0)
-        val season = lgObj?.optJSONObject("season") ?: return@coroutineScope emptyList()
+        val season = lgObj?.optJSONObject("season") ?: return@withContext emptyList()
         val startDate = season.optString("startDate")
         val endDate = season.optString("endDate")
         val seasonYear = season.optInt("year", 0)
@@ -145,7 +164,7 @@ class EspnService {
             startDate.take(4).takeIf { it.length == 4 },
             endDate.take(4).takeIf { it.length == 4 }
         ).distinct()
-        if (years.isEmpty()) return@coroutineScope emptyList()
+        if (years.isEmpty()) return@withContext emptyList()
 
         val startMs = parseEpoch(startDate)
         val endMs = parseEpoch(endDate)
@@ -180,10 +199,10 @@ class EspnService {
         map.values.sortedBy { it.epochMs }
     }
 
-    suspend fun matchSummary(leagueId: String, event: MatchEvent): MatchDetail {
+    suspend fun matchSummary(leagueId: String, event: MatchEvent): MatchDetail = withContext(Dispatchers.Default) {
         val url = "$WEB/site/v2/sports/soccer/$leagueId/summary?event=${event.id}"
         val json = getCachedJson(url, 20_000L)
-            ?: return MatchDetail(event, event.venue, 0, emptyList(), emptyList(), emptyList(), event.details, emptyList())
+            ?: return@withContext MatchDetail(event, event.venue, 0, emptyList(), emptyList(), emptyList(), event.details, emptyList())
 
         val boxTeams = json.optJSONObject("boxscore")?.optJSONArray("teams") ?: JSONArray()
         val homeStats = mutableMapOf<String, Pair<String, String>>()
@@ -301,17 +320,17 @@ class EspnService {
                 }
             }
         }
-        return MatchDetail(event, venue, attendance, officials, statPairs, rosters, keyEvents, commentary)
+        MatchDetail(event, venue, attendance, officials, statPairs, rosters, keyEvents, commentary)
     }
 
-    suspend fun standings(leagueId: String, seasonYear: Int? = null): StandingsResult {
+    suspend fun standings(leagueId: String, seasonYear: Int? = null): StandingsResult = withContext(Dispatchers.Default) {
         val q = if (seasonYear != null) "?season=$seasonYear" else ""
         val url = "$WEB/v2/sports/soccer/$leagueId/standings$q"
         val json = getCachedJson(url, 120_000L)
-            ?: return StandingsResult(leagueId, "", "", emptyList())
+            ?: return@withContext StandingsResult(leagueId, "", "", emptyList())
         val group = findStandingsGroup(json)
-            ?: return StandingsResult(leagueId, "", "", emptyList())
-        val standingsObj = group.optJSONObject("standings") ?: return StandingsResult(leagueId, "", "", emptyList())
+            ?: return@withContext StandingsResult(leagueId, "", "", emptyList())
+        val standingsObj = group.optJSONObject("standings") ?: return@withContext StandingsResult(leagueId, "", "", emptyList())
         val entries = standingsObj.optJSONArray("entries") ?: JSONArray()
         val rows = buildList {
             for (i in 0 until entries.length()) {
@@ -358,10 +377,10 @@ class EspnService {
 
         val seasonDisplay = standingsObj.optString("seasonDisplayName")
             .ifBlank { json.optJSONArray("seasons")?.optJSONObject(0)?.optString("displayName").orEmpty() }
-        return StandingsResult(leagueId, seasonDisplay, group.optString("name"), rows)
+        StandingsResult(leagueId, seasonDisplay, group.optString("name"), rows)
     }
 
-    suspend fun availableSeasons(leagueId: String): List<Pair<Int, String>> {
+    suspend fun availableSeasons(leagueId: String): List<Pair<Int, String>> = withContext(Dispatchers.Default) {
         val json = getCachedJson("$WEB/v2/sports/soccer/$leagueId/standings", 600_000L)
         val seasonsArr = json?.optJSONArray("seasons") ?: JSONArray()
         val map = LinkedHashMap<Int, String>()
@@ -379,14 +398,14 @@ class EspnService {
                 map[y] = "$y–${(y + 1).toString().takeLast(2)}"
             }
         }
-        return map.entries.sortedByDescending { it.key }.map { it.key to it.value }
+        map.entries.sortedByDescending { it.key }.map { it.key to it.value }
     }
 
-    suspend fun news(leagueId: String, limit: Int = 30): List<NewsArticle> {
+    suspend fun news(leagueId: String, limit: Int = 30): List<NewsArticle> = withContext(Dispatchers.Default) {
         val url = "$WEB/site/v2/sports/soccer/$leagueId/news?limit=$limit"
-        val json = getCachedJson(url, 300_000L) ?: return emptyList()
-        val arr = json.optJSONArray("articles") ?: return emptyList()
-        return buildList {
+        val json = getCachedJson(url, 300_000L) ?: return@withContext emptyList()
+        val arr = json.optJSONArray("articles") ?: return@withContext emptyList()
+        buildList {
             for (i in 0 until arr.length()) {
                 val a = arr.optJSONObject(i) ?: continue
                 val id = a.optString("id").ifBlank { a.optString("dataSourceIdentifier") }.ifBlank { "news_$i" }
@@ -420,7 +439,7 @@ class EspnService {
         }
     }
 
-    suspend fun leaders(leagueId: String): LeagueLeaders {
+    suspend fun leaders(leagueId: String): LeagueLeaders = withContext(Dispatchers.Default) {
         val url = "$WEB/site/v3/sports/soccer/$leagueId/leaders"
         val json = getCachedJson(url, 600_000L)
         if (json != null) {
@@ -439,13 +458,13 @@ class EspnService {
                 }
             }
             if (scorers.isNotEmpty() || assisters.isNotEmpty()) {
-                return LeagueLeaders(year, scorers, assisters)
+                return@withContext LeagueLeaders(year, scorers, assisters)
             }
         }
 
         // Fallback to /statistics endpoint used in HTML
         val statJson = getCachedJson("$WEB/site/v2/sports/soccer/$leagueId/statistics", 600_000L)
-            ?: return LeagueLeaders(null, emptyList(), emptyList())
+            ?: return@withContext LeagueLeaders(null, emptyList(), emptyList())
         val statsArr = statJson.optJSONArray("stats") ?: JSONArray()
         val scorers = mutableListOf<LeaderEntry>()
         val assisters = mutableListOf<LeaderEntry>()
@@ -457,16 +476,16 @@ class EspnService {
             if (catName.contains("assist") && assisters.isEmpty()) assisters.addAll(parsed)
         }
         val year = statJson.optJSONObject("season")?.optInt("year", 0)?.takeIf { it > 0 }
-        return LeagueLeaders(year, scorers, assisters)
+        LeagueLeaders(year, scorers, assisters)
     }
 
-    suspend fun searchPlayers(query: String): List<PlayerSearchResult> {
+    suspend fun searchPlayers(query: String): List<PlayerSearchResult> = withContext(Dispatchers.Default) {
         val clean = query.trim()
-        if (clean.length < 2) return emptyList()
+        if (clean.length < 2) return@withContext emptyList()
         val encoded = URLEncoder.encode(clean, "UTF-8")
         val json = getCachedJson("$WEB/search/v2?type=player&limit=18&query=$encoded", 300_000L)
-            ?: return emptyList()
-        val resultsArr = json.optJSONArray("results") ?: return emptyList()
+            ?: return@withContext emptyList()
+        val resultsArr = json.optJSONArray("results") ?: return@withContext emptyList()
         val found = LinkedHashMap<String, PlayerSearchResult>()
         val uidRegex = Regex("~a:(\\d+)$")
         for (i in 0 until resultsArr.length()) {
@@ -496,12 +515,12 @@ class EspnService {
                 )
             }
         }
-        return found.values.toList()
+        found.values.toList()
     }
 
-    suspend fun searchTeams(query: String): List<TeamCatalogEntry> = coroutineScope {
+    suspend fun searchTeams(query: String): List<TeamCatalogEntry> = withContext(Dispatchers.Default) {
         val clean = query.trim()
-        if (clean.length < 2) return@coroutineScope emptyList()
+        if (clean.length < 2) return@withContext emptyList()
         val searchTerms = (listOf(clean) + NationalTeamsDirectory.englishQueriesFor(clean)).distinct()
         val found = LinkedHashMap<String, TeamCatalogEntry>()
         val uidRegex = Regex("~t:(\\d+)$")
@@ -559,7 +578,7 @@ class EspnService {
         clubNameHint: String = "",
         allowPrevYearFallback: Boolean = false,
         alternateLeagues: List<String> = emptyList()
-    ): PlayerProfile = coroutineScope {
+    ): PlayerProfile = withContext(Dispatchers.Default) {
         val isManualScope = seasonYearHint != null
         val cleanHint = leagueHint.takeIf { it.isNotBlank() && !it.startsWith("rfef") }.orEmpty()
 
@@ -720,7 +739,7 @@ class EspnService {
         return json.optString("displayName").ifBlank { json.optString("name") }
     }
 
-    suspend fun teamDetail(teamId: String, leagueIdHint: String): TeamDetailResult = coroutineScope {
+    suspend fun teamDetail(teamId: String, leagueIdHint: String): TeamDetailResult = withContext(Dispatchers.Default) {
         val effectiveLeague = if (leagueIdHint.isNotBlank() && !leagueIdHint.startsWith("rfef")) leagueIdHint else "esp.1"
         val scheduleDef = async {
             runCatching { getCachedJson("$WEB/site/v2/sports/soccer/all/teams/$teamId/schedule", 300_000L) }.getOrNull()
@@ -990,7 +1009,7 @@ class EspnService {
         )
     }
 
-    suspend fun competitionTeams(leagueId: String): List<TeamCatalogEntry> = coroutineScope {
+    suspend fun competitionTeams(leagueId: String): List<TeamCatalogEntry> = withContext(Dispatchers.Default) {
         val map = LinkedHashMap<String, TeamCatalogEntry>()
         val teamsDef = async {
             runCatching { getCachedJson("$WEB/site/v2/sports/soccer/$leagueId/teams?limit=200", 600_000L) }.getOrNull()

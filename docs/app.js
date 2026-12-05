@@ -504,11 +504,35 @@
     } else if (t.id === 'playerYearSelect') {
       S.changePlayerScope(S.state.playerProfile.data.activeLeagueId, Number(t.value));
     } else if (t.id === 'avatarFileInput' && t.files?.[0]) {
+      const file = t.files[0];
       const reader = new FileReader();
       reader.onload = () => {
-        if (typeof reader.result === 'string') S.setAvatarUri(reader.result);
+        if (typeof reader.result !== 'string') return;
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const size = 128;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            const minSide = Math.min(img.width, img.height) || size;
+            const sx = Math.max(0, (img.width - minSide) / 2);
+            const sy = Math.max(0, (img.height - minSide) / 2);
+            ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+            let out = canvas.toDataURL('image/jpeg', 0.72);
+            for (const q of [0.62, 0.5, 0.38]) {
+              if (out.length <= 24576) break;
+              out = canvas.toDataURL('image/jpeg', q);
+            }
+            if (out.length <= 24576) S.setAvatarUri(out);
+          } catch {
+            if (reader.result.length <= 24576) S.setAvatarUri(reader.result);
+          }
+        };
+        img.src = reader.result;
       };
-      reader.readAsDataURL(t.files[0]);
+      reader.readAsDataURL(file);
     }
   });
 

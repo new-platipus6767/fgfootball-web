@@ -211,7 +211,11 @@ window.FF = window.FF || {};
     cloudUid = uid;
     stopCloudListeners = FF.Cloud.observeAll(uid, {
       onSettings(s) {
-        persisted.settings = { ...persisted.settings, ...s };
+        persisted.settings = {
+          ...persisted.settings,
+          ...s,
+          avatarUri: s.avatarUri || persisted.settings.avatarUri || ''
+        };
         if (s.defaultLeagueId) {
           state.activeLeagueId = FF.Competitions.normalizeSelectableId(s.defaultLeagueId);
         }

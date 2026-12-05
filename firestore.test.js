@@ -92,6 +92,23 @@ test("Owner can create, partially update, and read user profile; spoofing or ext
     })
   );
 
+  // Allow compact JPEG data-URI avatar up to 24576 chars
+  const compactAvatar = "data:image/jpeg;base64," + "A".repeat(14000);
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      avatarUri: compactAvatar,
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+
+  // Reject oversized avatar (> 24576 chars)
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      avatarUri: "data:image/jpeg;base64," + "A".repeat(25000),
+      updatedAt: new Date(Date.now() - 600),
+    })
+  );
+
   // Reject immutable createdAt modification
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).update({

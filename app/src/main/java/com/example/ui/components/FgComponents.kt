@@ -25,6 +25,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import android.graphics.Bitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -38,12 +41,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.data.model.*
 import com.example.data.remote.HttpClientProvider
 import com.example.ui.theme.BarlowCondensedFontFamily
 import com.example.ui.theme.FgThemeTokens
-import kotlinx.coroutines.delay
 
 @Composable
 fun FgTopHeaderBar(
@@ -148,24 +151,16 @@ fun CompetitionLogo(
     modifier: Modifier = Modifier
 ) {
     val colors = FgThemeTokens.colors
+    val context = LocalContext.current
+    val px = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(32) }
     var urlIndex by remember(competition.id) { mutableIntStateOf(0) }
     var imageFailed by remember(competition.id) { mutableStateOf(false) }
-    var retryCount by remember(competition.id) { mutableIntStateOf(0) }
 
     val candidates = remember(competition.id, competition.logoUrl, competition.fallbackLogoUrl) {
         listOf(
             HttpClientProvider.normalizeHttps(competition.logoUrl),
             HttpClientProvider.normalizeHttps(competition.fallbackLogoUrl)
         ).filter { it.isNotBlank() }.distinct()
-    }
-
-    LaunchedEffect(competition.id, imageFailed, retryCount) {
-        if (imageFailed && retryCount < 2 && candidates.isNotEmpty()) {
-            delay(1800L)
-            urlIndex = 0
-            imageFailed = false
-            retryCount += 1
-        }
     }
 
     val currentUrl = candidates.getOrNull(urlIndex)
@@ -189,8 +184,16 @@ fun CompetitionLogo(
         contentAlignment = Alignment.Center
     ) {
         if (currentUrl != null && !imageFailed) {
+            val request = remember(currentUrl, px, context) {
+                ImageRequest.Builder(context)
+                    .data(currentUrl)
+                    .size(px)
+                    .bitmapConfig(Bitmap.Config.RGB_565)
+                    .crossfade(false)
+                    .build()
+            }
             AsyncImage(
-                model = "$currentUrl${if (retryCount > 0) "?r=$retryCount" else ""}",
+                model = request,
                 contentDescription = competition.name,
                 modifier = Modifier
                     .fillMaxSize()
@@ -217,13 +220,13 @@ fun CompetitionLogo(
 
 fun sectionIcon(section: HomeSection): ImageVector = when (section) {
     HomeSection.INICIO -> Icons.Outlined.Home
-    HomeSection.RESULTADOS -> Icons.Outlined.CalendarMonth
-    HomeSection.CLASIFICACION -> Icons.Outlined.TableChart
-    HomeSection.SELECCIONES -> Icons.Outlined.Public
-    HomeSection.ESTADISTICAS -> Icons.Outlined.BarChart
-    HomeSection.NOTICIAS -> Icons.Outlined.Newspaper
-    HomeSection.FICHAJES -> Icons.Outlined.SwapHoriz
-    HomeSection.FUTBOL_BASE -> Icons.Outlined.School
+    HomeSection.RESULTADOS -> FgIcons.CalendarMonth
+    HomeSection.CLASIFICACION -> FgIcons.TableChart
+    HomeSection.SELECCIONES -> FgIcons.Public
+    HomeSection.ESTADISTICAS -> FgIcons.BarChart
+    HomeSection.NOTICIAS -> FgIcons.Newspaper
+    HomeSection.FICHAJES -> FgIcons.SwapHoriz
+    HomeSection.FUTBOL_BASE -> FgIcons.School
 }
 
 @Composable
@@ -329,10 +332,10 @@ fun FgFloatingBottomDock(
                                 val icon = when (tab) {
                                     MainDockTab.HOME -> if (selected) Icons.Rounded.Home else Icons.Outlined.Home
                                     MainDockTab.SEARCH -> Icons.Rounded.Search
-                                    MainDockTab.AI -> Icons.Rounded.AutoAwesome
+                                    MainDockTab.AI -> FgIcons.AutoAwesome
                                     MainDockTab.FAVORITES -> if (selected) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder
-                                    MainDockTab.ACCOUNT -> if (selected) Icons.Rounded.Person else Icons.Outlined.PersonOutline
-                                    MainDockTab.PLUS -> Icons.Rounded.AutoAwesome
+                                    MainDockTab.ACCOUNT -> if (selected) Icons.Rounded.Person else Icons.Outlined.Person
+                                    MainDockTab.PLUS -> FgIcons.AutoAwesome
                                 }
                                 Icon(
                                     imageVector = icon,
@@ -450,18 +453,11 @@ fun TeamCrest(
     modifier: Modifier = Modifier
 ) {
     val colors = FgThemeTokens.colors
+    val context = LocalContext.current
+    val px = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(32) }
     val safeUrl = remember(url) { HttpClientProvider.normalizeHttps(url) }
     var loadFailed by remember(safeUrl) { mutableStateOf(false) }
     var loadSuccess by remember(safeUrl) { mutableStateOf(false) }
-    var retryCount by remember(safeUrl) { mutableIntStateOf(0) }
-
-    LaunchedEffect(safeUrl, loadFailed, retryCount) {
-        if (safeUrl.isNotBlank() && loadFailed && retryCount < 1) {
-            delay(1600L)
-            loadFailed = false
-            retryCount += 1
-        }
-    }
 
     Box(
         modifier = modifier.size(size),
@@ -485,8 +481,16 @@ fun TeamCrest(
             }
         }
         if (safeUrl.isNotBlank() && !loadFailed) {
+            val request = remember(safeUrl, px, context) {
+                ImageRequest.Builder(context)
+                    .data(safeUrl)
+                    .size(px)
+                    .bitmapConfig(Bitmap.Config.RGB_565)
+                    .crossfade(false)
+                    .build()
+            }
             AsyncImage(
-                model = "$safeUrl${if (retryCount > 0) "?r=$retryCount" else ""}",
+                model = request,
                 contentDescription = stringResource(id = R.string.cd_team_crest) + ": $name",
                 modifier = Modifier
                     .fillMaxSize()

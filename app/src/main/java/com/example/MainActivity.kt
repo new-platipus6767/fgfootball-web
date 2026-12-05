@@ -16,9 +16,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.*
@@ -28,11 +26,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -226,6 +228,19 @@ private fun AuthenticatedFGFootBallSession(
         }
     )
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, mainVm) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> mainVm.setForegroundActive(true)
+                Lifecycle.Event.ON_PAUSE -> mainVm.setForegroundActive(false)
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val settings by mainVm.settings.collectAsStateWithLifecycle()
     val isDark = when (settings.themeMode) {
         ThemeMode.DARK -> true
@@ -274,74 +289,21 @@ private fun FGFootBallRoot(
     val colors = FgThemeTokens.colors
     val context = LocalContext.current
 
-    val settings by mainVm.settings.collectAsStateWithLifecycle()
     val activeDockTab by mainVm.activeDockTab.collectAsStateWithLifecycle()
     val activeHomeSection by mainVm.activeHomeSection.collectAsStateWithLifecycle()
-    val activePlusSection by mainVm.activePlusSection.collectAsStateWithLifecycle()
     val activeLeagueId by mainVm.activeLeagueId.collectAsStateWithLifecycle()
     val showCompetitionPicker by mainVm.showCompetitionPicker.collectAsStateWithLifecycle()
-
-    val homeEventsState by mainVm.homeEventsState.collectAsStateWithLifecycle()
-    val homeIsFallback by mainVm.homeIsFallback.collectAsStateWithLifecycle()
-    val resultsDateYmd by mainVm.resultsDateYmd.collectAsStateWithLifecycle()
-    val resultsFilter by mainVm.resultsFilter.collectAsStateWithLifecycle()
-    val resultsState by mainVm.resultsState.collectAsStateWithLifecycle()
-    val standingsState by mainVm.standingsState.collectAsStateWithLifecycle()
-    val seasonGames by mainVm.seasonGamesState.collectAsStateWithLifecycle()
-    val hypermotionStandingsState by mainVm.hypermotionStandingsState.collectAsStateWithLifecycle()
-    val hypermotionSeasonGames by mainVm.hypermotionSeasonGamesState.collectAsStateWithLifecycle()
-    val rfef1Group by mainVm.rfef1Group.collectAsStateWithLifecycle()
-    val rfef1BundleState by mainVm.rfef1BundleState.collectAsStateWithLifecycle()
-    val rfef2Group by mainVm.rfef2Group.collectAsStateWithLifecycle()
-    val rfef2BundleState by mainVm.rfef2BundleState.collectAsStateWithLifecycle()
-    val selectedNationalLeagueId by mainVm.selectedNationalLeagueId.collectAsStateWithLifecycle()
-    val nationalTeamsState by mainVm.nationalTeamsState.collectAsStateWithLifecycle()
-    val nationalMatchesState by mainVm.nationalMatchesState.collectAsStateWithLifecycle()
-    val leadersState by mainVm.leadersState.collectAsStateWithLifecycle()
-    val newsState by mainVm.newsState.collectAsStateWithLifecycle()
-    val transfersState by mainVm.transfersState.collectAsStateWithLifecycle()
-
-    val favoriteTeams by mainVm.favoriteTeams.collectAsStateWithLifecycle()
-    val favoritePlayers by mainVm.favoritePlayers.collectAsStateWithLifecycle()
-    val savedNews by mainVm.savedNews.collectAsStateWithLifecycle()
-    val favoriteYouthClubs by mainVm.favoriteYouthClubs.collectAsStateWithLifecycle()
-    val userRumours by mainVm.userRumours.collectAsStateWithLifecycle()
-    val savedLineups by mainVm.savedLineups.collectAsStateWithLifecycle()
-    val alertLogs by mainVm.alertLogs.collectAsStateWithLifecycle()
-    val historyYears by mainVm.historyYears.collectAsStateWithLifecycle()
-    val historySelectedYear by mainVm.historySelectedYear.collectAsStateWithLifecycle()
-    val historyStandingsState by mainVm.historyStandingsState.collectAsStateWithLifecycle()
     val goalBanner by mainVm.goalBanner.collectAsStateWithLifecycle()
 
-    val searchQuery by detailVm.searchQuery.collectAsStateWithLifecycle()
-    val playerSearchState by detailVm.playerSearchState.collectAsStateWithLifecycle()
-    val teamCatalog by detailVm.teamCatalog.collectAsStateWithLifecycle()
-    val liveTeamResults by detailVm.liveTeamResults.collectAsStateWithLifecycle()
-    val youthPlayerSearchQuery by detailVm.youthPlayerSearchQuery.collectAsStateWithLifecycle()
-    val youthPlayerSearchState by detailVm.youthPlayerSearchState.collectAsStateWithLifecycle()
-    val matchDetailState by detailVm.matchDetailState.collectAsStateWithLifecycle()
-    val teamDetailState by detailVm.teamDetailState.collectAsStateWithLifecycle()
-    val playerProfileState by detailVm.playerProfileState.collectAsStateWithLifecycle()
-    val comparatorLeft by detailVm.comparatorLeft.collectAsStateWithLifecycle()
-    val comparatorRight by detailVm.comparatorRight.collectAsStateWithLifecycle()
-    val searchAiOpen by detailVm.searchAiOpen.collectAsStateWithLifecycle()
-    val searchAiQuery by detailVm.searchAiQuery.collectAsStateWithLifecycle()
-    val searchAiState by detailVm.searchAiState.collectAsStateWithLifecycle()
-    val aiChatMessages by detailVm.aiChatMessages.collectAsStateWithLifecycle()
-    val aiChatStreamingState by detailVm.aiChatStreamingState.collectAsStateWithLifecycle()
-    val aiTabInput by detailVm.aiTabInput.collectAsStateWithLifecycle()
-
-    val youthClubs by mainVm.youthClubsState.collectAsStateWithLifecycle()
     var selectedYouthClub by remember { mutableStateOf<YouthClub?>(null) }
 
-    LaunchedEffect(youthClubs) {
-        detailVm.syncYouthClubsToCatalog(youthClubs)
+    LaunchedEffect(mainVm, detailVm) {
+        mainVm.youthClubsState.collect { clubs ->
+            detailVm.syncYouthClubsToCatalog(clubs)
+        }
     }
 
     val activeCompetition = remember(activeLeagueId) { Competitions.get(activeLeagueId) }
-    val favoriteTeamIds = remember(favoriteTeams) { favoriteTeams.map { it.id }.toSet() }
-    val favoritePlayerIds = remember(favoritePlayers) { favoritePlayers.map { it.id }.toSet() }
-    val savedNewsIds = remember(savedNews) { savedNews.map { it.id }.toSet() }
 
     LaunchedEffect(goalBanner) {
         val msg = goalBanner ?: return@LaunchedEffect
@@ -367,6 +329,7 @@ private fun FGFootBallRoot(
     ) {
         val isExpandedWidth = maxWidth >= 840.dp
         val isMediumWidth = maxWidth >= 600.dp
+        val bottomContentPadding = if (isExpandedWidth) 24.dp else 96.dp
 
         Row(modifier = Modifier.fillMaxSize()) {
             if (isExpandedWidth) {
@@ -381,10 +344,10 @@ private fun FGFootBallRoot(
                         val icon = when (tab) {
                             MainDockTab.HOME -> if (selected) Icons.Rounded.Home else Icons.Outlined.Home
                             MainDockTab.SEARCH -> Icons.Rounded.Search
-                            MainDockTab.AI -> Icons.Rounded.AutoAwesome
+                            MainDockTab.AI -> FgIcons.AutoAwesome
                             MainDockTab.FAVORITES -> if (selected) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder
-                            MainDockTab.ACCOUNT -> if (selected) Icons.Rounded.Person else Icons.Outlined.PersonOutline
-                            MainDockTab.PLUS -> Icons.Rounded.AutoAwesome
+                            MainDockTab.ACCOUNT -> if (selected) Icons.Rounded.Person else Icons.Outlined.Person
+                            MainDockTab.PLUS -> FgIcons.AutoAwesome
                         }
                         NavigationRailItem(
                             selected = selected,
@@ -415,15 +378,13 @@ private fun FGFootBallRoot(
                     .fillMaxHeight(),
                 contentAlignment = Alignment.TopCenter
             ) {
-                val scrollState = rememberScrollState()
-
                 Column(
                     modifier = Modifier
                         .widthIn(max = 840.dp)
                         .fillMaxSize()
                         .statusBarsPadding()
-                        .verticalScroll(scrollState)
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 14.dp)
+                        .padding(top = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     FgTopHeaderBar(
@@ -454,7 +415,7 @@ private fun FGFootBallRoot(
                                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Rounded.SportsSoccer, contentDescription = null, tint = colors.live)
+                                    Icon(FgIcons.SportsSoccer, contentDescription = null, tint = colors.live)
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = msg,
@@ -467,234 +428,105 @@ private fun FGFootBallRoot(
                         }
                     }
 
-                    when (activeDockTab) {
-                        MainDockTab.HOME -> when (activeHomeSection) {
-                            HomeSection.INICIO -> HomeScreen(
-                                activeCompetition = activeCompetition,
-                                eventsState = homeEventsState,
-                                isFallback = homeIsFallback,
-                                isWideLayout = isMediumWidth,
-                                onRetry = { mainVm.refreshHome() },
-                                onMatchClick = { detailVm.openMatch(it) },
-                                onSelectSection = { mainVm.selectHomeSection(it) },
-                                onOpenSearch = { mainVm.selectDockTab(MainDockTab.SEARCH) },
-                                onOpenPlus = { mainVm.selectDockTab(MainDockTab.PLUS) }
-                            )
-                            HomeSection.RESULTADOS -> ResultsScreen(
-                                activeCompetition = activeCompetition,
-                                selectedDateYmd = resultsDateYmd,
-                                activeFilter = resultsFilter,
-                                resultsState = resultsState,
-                                favoriteTeamIds = favoriteTeamIds,
-                                onSelectDate = { mainVm.setResultsDate(it) },
-                                onSelectFilter = { mainVm.setResultsFilter(it) },
-                                onRefresh = { mainVm.refreshResults() },
-                                onMatchClick = { detailVm.openMatch(it) }
-                            )
-                            HomeSection.CLASIFICACION -> StandingsScreen(
-                                activeCompetition = activeCompetition,
-                                standingsState = standingsState,
-                                seasonGames = seasonGames,
-                                hypermotionStandingsState = hypermotionStandingsState,
-                                hypermotionSeasonGames = hypermotionSeasonGames,
-                                rfef1Group = rfef1Group,
-                                rfef1BundleState = rfef1BundleState,
-                                rfef2Group = rfef2Group,
-                                rfef2BundleState = rfef2BundleState,
-                                onRefresh = { mainVm.refreshStandings() },
-                                onRefreshHypermotion = { mainVm.refreshHypermotionStandings() },
-                                onSelectRfef1Group = { mainVm.selectRfef1Group(it) },
-                                onRefreshRfef1 = { mainVm.refreshRfef1(force = true) },
-                                onSelectRfef2Group = { mainVm.selectRfef2Group(it) },
-                                onRefreshRfef2 = { mainVm.refreshRfef2(force = true) },
-                                onTeamClick = { id, name, lg -> detailVm.openTeam(id, name, lg) },
-                                onMatchClick = { detailVm.openMatch(it) }
-                            )
-                            HomeSection.SELECCIONES -> NationalTeamsScreen(
-                                selectedNationalLeagueId = selectedNationalLeagueId,
-                                teamsState = nationalTeamsState,
-                                matchesState = nationalMatchesState,
-                                isWideLayout = isMediumWidth,
-                                onSelectCompetition = { mainVm.selectNationalCompetition(it) },
-                                onRefresh = { mainVm.refreshNationalTeams() },
-                                onTeamClick = { id, name, lg -> detailVm.openTeam(id, name, lg) },
-                                onMatchClick = { detailVm.openMatch(it) }
-                            )
-                            HomeSection.ESTADISTICAS -> StatsScreen(
-                                activeCompetition = activeCompetition,
-                                leadersState = leadersState,
-                                standingsState = standingsState,
-                                onRefresh = { mainVm.refreshStats() },
-                                onPlayerClick = { leader ->
-                                    detailVm.openPlayer(
-                                        playerId = leader.id,
-                                        name = leader.name,
-                                        leagueHint = leader.leagueId,
-                                        clubIdHint = leader.teamId,
-                                        clubNameHint = leader.team
-                                    )
-                                }
-                            )
-                            HomeSection.NOTICIAS -> NewsScreen(
-                                activeCompetition = activeCompetition,
-                                newsState = newsState,
-                                savedNewsIds = savedNewsIds,
-                                newsLanguage = settings.newsLanguage,
-                                onSelectLanguage = { mainVm.setNewsLanguage(it) },
-                                onRefresh = { mainVm.refreshNews() },
-                                onToggleSave = { mainVm.toggleSaveNews(it) }
-                            )
-                            HomeSection.FICHAJES -> TransfersScreen(
-                                activeCompetition = activeCompetition,
-                                transfersState = transfersState,
-                                userRumours = userRumours,
-                                onRefresh = { mainVm.refreshTransfers() },
-                                onSubmitRumour = { title, desc, st -> mainVm.submitRumour(title, desc, st) },
-                                onDeleteRumour = { mainVm.deleteRumour(it) }
-                            )
-                            HomeSection.FUTBOL_BASE -> YouthFootballScreen(
-                                clubs = youthClubs,
-                                followedYouthClubs = favoriteYouthClubs,
-                                youthPlayerQuery = youthPlayerSearchQuery,
-                                youthPlayerSearchState = youthPlayerSearchState,
-                                onYouthPlayerQueryChange = { detailVm.updateYouthPlayerSearch(it) },
-                                onYouthPlayerClick = { p ->
-                                    detailVm.openPlayer(
-                                        playerId = p.id,
-                                        name = p.name,
-                                        leagueHint = p.defaultLeague,
-                                        clubNameHint = p.detail,
-                                        isRfef = p.isRfef
-                                    )
-                                },
-                                onToggleYouthClub = { name, cat -> mainVm.toggleYouthClub(name, cat) },
-                                onOpenClubDetail = { selectedYouthClub = it }
-                            )
-                        }
-
-                        MainDockTab.SEARCH -> {
-                            val matchedTeams = remember(searchQuery, teamCatalog, liveTeamResults) {
-                                detailVm.matchingTeams(searchQuery)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        when (activeDockTab) {
+                            MainDockTab.HOME -> when (activeHomeSection) {
+                                HomeSection.INICIO -> HomeTabRoute(
+                                    mainVm = mainVm,
+                                    detailVm = detailVm,
+                                    activeCompetition = activeCompetition,
+                                    isWideLayout = isMediumWidth,
+                                    bottomContentPadding = bottomContentPadding
+                                )
+                                HomeSection.RESULTADOS -> ResultsTabRoute(
+                                    mainVm = mainVm,
+                                    detailVm = detailVm,
+                                    activeCompetition = activeCompetition,
+                                    bottomContentPadding = bottomContentPadding
+                                )
+                                HomeSection.CLASIFICACION -> StandingsTabRoute(
+                                    mainVm = mainVm,
+                                    detailVm = detailVm,
+                                    activeCompetition = activeCompetition,
+                                    bottomContentPadding = bottomContentPadding
+                                )
+                                HomeSection.SELECCIONES -> NationalTabRoute(
+                                    mainVm = mainVm,
+                                    detailVm = detailVm,
+                                    isWideLayout = isMediumWidth,
+                                    bottomContentPadding = bottomContentPadding
+                                )
+                                HomeSection.ESTADISTICAS -> StatsTabRoute(
+                                    mainVm = mainVm,
+                                    detailVm = detailVm,
+                                    activeCompetition = activeCompetition,
+                                    bottomContentPadding = bottomContentPadding
+                                )
+                                HomeSection.NOTICIAS -> NewsTabRoute(
+                                    mainVm = mainVm,
+                                    activeCompetition = activeCompetition,
+                                    bottomContentPadding = bottomContentPadding
+                                )
+                                HomeSection.FICHAJES -> TransfersTabRoute(
+                                    mainVm = mainVm,
+                                    activeCompetition = activeCompetition,
+                                    bottomContentPadding = bottomContentPadding
+                                )
+                                HomeSection.FUTBOL_BASE -> YouthTabRoute(
+                                    mainVm = mainVm,
+                                    detailVm = detailVm,
+                                    onOpenClubDetail = { selectedYouthClub = it },
+                                    bottomContentPadding = bottomContentPadding
+                                )
                             }
-                            SearchScreen(
-                                query = searchQuery,
-                                playerSearchState = playerSearchState,
-                                matchingTeams = matchedTeams,
-                                onQueryChange = { detailVm.updateSearchQuery(it) },
-                                onAskAi = { q -> detailVm.askInSearchAiMenu(q, activeLeagueId) },
-                                onPlayerClick = { p ->
-                                    detailVm.openPlayer(
-                                        playerId = p.id,
-                                        name = p.name,
-                                        leagueHint = p.defaultLeague,
-                                        clubNameHint = p.detail,
-                                        isRfef = p.isRfef
-                                    )
-                                },
-                                onTeamClick = { t ->
-                                    if (t.isYouth || t.leagueId == "rfef.youth" || t.id.startsWith("youth-")) {
-                                        youthClubs.firstOrNull { it.id == t.id }?.let { club ->
-                                            selectedYouthClub = club
-                                        }
-                                    } else {
-                                        detailVm.openTeam(t.id, t.name, t.leagueId)
-                                    }
-                                }
+
+                            MainDockTab.SEARCH -> SearchTabRoute(
+                                mainVm = mainVm,
+                                detailVm = detailVm,
+                                activeLeagueId = activeLeagueId,
+                                onOpenYouthClub = { selectedYouthClub = it },
+                                bottomContentPadding = bottomContentPadding
+                            )
+
+                            MainDockTab.AI -> AiTabRoute(
+                                mainVm = mainVm,
+                                detailVm = detailVm,
+                                activeCompetition = activeCompetition,
+                                activeLeagueId = activeLeagueId,
+                                onOpenYouthClub = { selectedYouthClub = it },
+                                bottomContentPadding = bottomContentPadding
+                            )
+
+                            MainDockTab.FAVORITES -> FavoritesTabRoute(
+                                mainVm = mainVm,
+                                detailVm = detailVm,
+                                bottomContentPadding = bottomContentPadding
+                            )
+
+                            MainDockTab.ACCOUNT -> AccountTabRoute(
+                                mainVm = mainVm,
+                                userEmail = userEmail,
+                                googlePhotoUrl = googlePhotoUrl,
+                                isDeveloperMode = isDeveloperMode,
+                                isLocalEmailAccount = isLocalEmailAccount,
+                                onSignOut = onSignOut,
+                                onDeleteLocalAccount = onDeleteLocalAccount,
+                                bottomContentPadding = bottomContentPadding
+                            )
+
+                            MainDockTab.PLUS -> PlusTabRoute(
+                                mainVm = mainVm,
+                                detailVm = detailVm,
+                                activeCompetition = activeCompetition,
+                                activeLeagueId = activeLeagueId,
+                                bottomContentPadding = bottomContentPadding
                             )
                         }
-
-                        MainDockTab.AI -> AiAssistantScreen(
-                            messages = aiChatMessages,
-                            streamingState = aiChatStreamingState,
-                            input = aiTabInput,
-                            activeLeagueName = activeCompetition.name,
-                            onInputChange = { detailVm.updateAiTabInput(it) },
-                            onSendMessage = { q -> detailVm.sendAiTabMessage(q, activeLeagueId) },
-                            onClearChat = { detailVm.clearAiChat() },
-                            onTeamClick = { t ->
-                                if (t.isYouth || t.leagueId == "rfef.youth" || t.id.startsWith("youth-")) {
-                                    youthClubs.firstOrNull { it.id == t.id }?.let { club ->
-                                        selectedYouthClub = club
-                                    }
-                                } else {
-                                    detailVm.openTeam(t.id, t.name, t.leagueId)
-                                }
-                            },
-                            onMatchClick = { ev -> detailVm.openMatch(ev) }
-                        )
-
-                        MainDockTab.FAVORITES -> FavoritesScreen(
-                            favoriteTeams = favoriteTeams,
-                            favoritePlayers = favoritePlayers,
-                            savedNews = savedNews,
-                            onTeamClick = { t -> detailVm.openTeam(t.id, t.name, t.leagueId) },
-                            onRemoveTeam = { t ->
-                                mainVm.toggleFollowTeam(t.id, t.name, t.shortName, t.logo, t.leagueId, t.isRfef)
-                            },
-                            onPlayerClick = { p ->
-                                detailVm.openPlayer(
-                                    playerId = p.id,
-                                    name = p.name,
-                                    leagueHint = p.leagueId,
-                                    clubNameHint = p.detail,
-                                    isRfef = p.isRfef
-                                )
-                            },
-                            onRemovePlayer = { p ->
-                                mainVm.toggleFollowPlayer(p.id, p.name, p.detail, p.leagueId, p.photoUrl, p.isRfef)
-                            },
-                            onRemoveNews = { n ->
-                                mainVm.toggleSaveNews(
-                                    NewsArticle(n.id, n.title, n.description, n.dateIso, n.imageUrl, n.articleUrl, n.byline, emptyList())
-                                )
-                            },
-                            onOpenSearch = { mainVm.selectDockTab(MainDockTab.SEARCH) }
-                        )
-
-                        MainDockTab.ACCOUNT -> AccountSettingsScreen(
-                            settings = settings,
-                            userEmail = userEmail,
-                            googlePhotoUrl = googlePhotoUrl,
-                            isDeveloperMode = isDeveloperMode,
-                            isLocalEmailAccount = isLocalEmailAccount,
-                            alertLogs = alertLogs,
-                            onThemeChange = { mainVm.setThemeMode(it) },
-                            onThemeColorChange = { mainVm.setThemeColor(it) },
-                            onDefaultLeagueChange = {
-                                mainVm.setDefaultLeague(it)
-                                mainVm.selectLeague(it)
-                            },
-                            onAlertScopeChange = { mainVm.setAlertScope(it) },
-                            onUpdateProfile = { name, handle -> mainVm.updateProfile(name, handle) },
-                            onAvatarUriChange = { mainVm.setAvatarUri(it) },
-                            onClearAlerts = { mainVm.clearAlerts() },
-                            onSignOut = onSignOut,
-                            onDeleteLocalAccount = onDeleteLocalAccount
-                        )
-
-                        MainDockTab.PLUS -> PlusScreen(
-                            activeCompetition = activeCompetition,
-                            activePlusSection = activePlusSection,
-                            savedLineups = savedLineups,
-                            standingsState = standingsState,
-                            leadersState = leadersState,
-                            historyYears = historyYears,
-                            historySelectedYear = historySelectedYear,
-                            historyStandingsState = historyStandingsState,
-                            comparatorLeft = comparatorLeft,
-                            comparatorRight = comparatorRight,
-                            onSelectPlusSection = { mainVm.selectPlusSection(it) },
-                            onSaveLineup = { mainVm.saveTacticalLineup(it) },
-                            onDeleteLineup = { mainVm.deleteTacticalLineup(it) },
-                            onSelectHistoryYear = { mainVm.selectHistoryYear(activeLeagueId, it) },
-                            onSearchPlayersForCompare = { q -> mainVm.repository.searchPlayersEnriched(q) },
-                            onPickComparatorPlayer = { isLeft, p -> detailVm.selectComparatorPlayer(isLeft, p) },
-                            onClearComparator = { detailVm.clearComparator() },
-                            onTeamClick = { id, name, lg -> detailVm.openTeam(id, name, lg) }
-                        )
                     }
-
-                    Spacer(modifier = Modifier.height(if (isExpandedWidth) 24.dp else 96.dp))
                 }
 
                 if (!isExpandedWidth) {
@@ -715,6 +547,436 @@ private fun FGFootBallRoot(
             onDismiss = { mainVm.openCompetitionPicker(false) }
         )
     }
+
+    FGFootBallModalsHost(
+        mainVm = mainVm,
+        detailVm = detailVm,
+        activeLeagueId = activeLeagueId,
+        selectedYouthClub = selectedYouthClub,
+        onSelectYouthClub = { selectedYouthClub = it }
+    )
+}
+
+@Composable
+private fun HomeTabRoute(
+    mainVm: MainViewModel,
+    detailVm: DetailViewModel,
+    activeCompetition: CompetitionInfo,
+    isWideLayout: Boolean,
+    bottomContentPadding: Dp
+) {
+    val homeEventsState by mainVm.homeEventsState.collectAsStateWithLifecycle()
+    val homeIsFallback by mainVm.homeIsFallback.collectAsStateWithLifecycle()
+    HomeScreen(
+        activeCompetition = activeCompetition,
+        eventsState = homeEventsState,
+        isFallback = homeIsFallback,
+        isWideLayout = isWideLayout,
+        onRetry = { mainVm.refreshHome() },
+        onMatchClick = { detailVm.openMatch(it) },
+        onSelectSection = { mainVm.selectHomeSection(it) },
+        onOpenSearch = { mainVm.selectDockTab(MainDockTab.SEARCH) },
+        onOpenPlus = { mainVm.selectDockTab(MainDockTab.PLUS) },
+        bottomContentPadding = bottomContentPadding
+    )
+}
+
+@Composable
+private fun ResultsTabRoute(
+    mainVm: MainViewModel,
+    detailVm: DetailViewModel,
+    activeCompetition: CompetitionInfo,
+    bottomContentPadding: Dp
+) {
+    val resultsDateYmd by mainVm.resultsDateYmd.collectAsStateWithLifecycle()
+    val resultsFilter by mainVm.resultsFilter.collectAsStateWithLifecycle()
+    val resultsState by mainVm.resultsState.collectAsStateWithLifecycle()
+    val favoriteTeams by mainVm.favoriteTeams.collectAsStateWithLifecycle()
+    val favoriteTeamIds = remember(favoriteTeams) { favoriteTeams.map { it.id }.toSet() }
+    ResultsScreen(
+        activeCompetition = activeCompetition,
+        selectedDateYmd = resultsDateYmd,
+        activeFilter = resultsFilter,
+        resultsState = resultsState,
+        favoriteTeamIds = favoriteTeamIds,
+        onSelectDate = { mainVm.setResultsDate(it) },
+        onSelectFilter = { mainVm.setResultsFilter(it) },
+        onRefresh = { mainVm.refreshResults() },
+        onMatchClick = { detailVm.openMatch(it) },
+        bottomContentPadding = bottomContentPadding
+    )
+}
+
+@Composable
+private fun StandingsTabRoute(
+    mainVm: MainViewModel,
+    detailVm: DetailViewModel,
+    activeCompetition: CompetitionInfo,
+    bottomContentPadding: Dp
+) {
+    val standingsState by mainVm.standingsState.collectAsStateWithLifecycle()
+    val seasonGames by mainVm.seasonGamesState.collectAsStateWithLifecycle()
+    val hypermotionStandingsState by mainVm.hypermotionStandingsState.collectAsStateWithLifecycle()
+    val hypermotionSeasonGames by mainVm.hypermotionSeasonGamesState.collectAsStateWithLifecycle()
+    val rfef1Group by mainVm.rfef1Group.collectAsStateWithLifecycle()
+    val rfef1BundleState by mainVm.rfef1BundleState.collectAsStateWithLifecycle()
+    val rfef2Group by mainVm.rfef2Group.collectAsStateWithLifecycle()
+    val rfef2BundleState by mainVm.rfef2BundleState.collectAsStateWithLifecycle()
+    StandingsScreen(
+        activeCompetition = activeCompetition,
+        standingsState = standingsState,
+        seasonGames = seasonGames,
+        hypermotionStandingsState = hypermotionStandingsState,
+        hypermotionSeasonGames = hypermotionSeasonGames,
+        rfef1Group = rfef1Group,
+        rfef1BundleState = rfef1BundleState,
+        rfef2Group = rfef2Group,
+        rfef2BundleState = rfef2BundleState,
+        onRefresh = { mainVm.refreshStandings() },
+        onRefreshHypermotion = { mainVm.refreshHypermotionStandings() },
+        onSelectRfef1Group = { mainVm.selectRfef1Group(it) },
+        onRefreshRfef1 = { mainVm.refreshRfef1(force = true) },
+        onSelectRfef2Group = { mainVm.selectRfef2Group(it) },
+        onRefreshRfef2 = { mainVm.refreshRfef2(force = true) },
+        onEnsureHypermotion = { mainVm.ensureHypermotionLoaded() },
+        onEnsureRfef1 = { mainVm.ensureRfef1Loaded() },
+        onEnsureRfef2 = { mainVm.ensureRfef2Loaded() },
+        onTeamClick = { id, name, lg -> detailVm.openTeam(id, name, lg) },
+        onMatchClick = { detailVm.openMatch(it) },
+        bottomContentPadding = bottomContentPadding
+    )
+}
+
+@Composable
+private fun NationalTabRoute(
+    mainVm: MainViewModel,
+    detailVm: DetailViewModel,
+    isWideLayout: Boolean,
+    bottomContentPadding: Dp
+) {
+    val selectedNationalLeagueId by mainVm.selectedNationalLeagueId.collectAsStateWithLifecycle()
+    val nationalTeamsState by mainVm.nationalTeamsState.collectAsStateWithLifecycle()
+    val nationalMatchesState by mainVm.nationalMatchesState.collectAsStateWithLifecycle()
+    NationalTeamsScreen(
+        selectedNationalLeagueId = selectedNationalLeagueId,
+        teamsState = nationalTeamsState,
+        matchesState = nationalMatchesState,
+        isWideLayout = isWideLayout,
+        onSelectCompetition = { mainVm.selectNationalCompetition(it) },
+        onRefresh = { mainVm.refreshNationalTeams() },
+        onTeamClick = { id, name, lg -> detailVm.openTeam(id, name, lg) },
+        onMatchClick = { detailVm.openMatch(it) },
+        bottomContentPadding = bottomContentPadding
+    )
+}
+
+@Composable
+private fun StatsTabRoute(
+    mainVm: MainViewModel,
+    detailVm: DetailViewModel,
+    activeCompetition: CompetitionInfo,
+    bottomContentPadding: Dp
+) {
+    val leadersState by mainVm.leadersState.collectAsStateWithLifecycle()
+    val standingsState by mainVm.standingsState.collectAsStateWithLifecycle()
+    StatsScreen(
+        activeCompetition = activeCompetition,
+        leadersState = leadersState,
+        standingsState = standingsState,
+        onRefresh = { mainVm.refreshStats() },
+        onPlayerClick = { leader ->
+            detailVm.openPlayer(
+                playerId = leader.id,
+                name = leader.name,
+                leagueHint = leader.leagueId,
+                clubIdHint = leader.teamId,
+                clubNameHint = leader.team
+            )
+        },
+        bottomContentPadding = bottomContentPadding
+    )
+}
+
+@Composable
+private fun NewsTabRoute(
+    mainVm: MainViewModel,
+    activeCompetition: CompetitionInfo,
+    bottomContentPadding: Dp
+) {
+    val newsState by mainVm.newsState.collectAsStateWithLifecycle()
+    val savedNews by mainVm.savedNews.collectAsStateWithLifecycle()
+    val settings by mainVm.settings.collectAsStateWithLifecycle()
+    val savedNewsIds = remember(savedNews) { savedNews.map { it.id }.toSet() }
+    NewsScreen(
+        activeCompetition = activeCompetition,
+        newsState = newsState,
+        savedNewsIds = savedNewsIds,
+        newsLanguage = settings.newsLanguage,
+        onSelectLanguage = { mainVm.setNewsLanguage(it) },
+        onRefresh = { mainVm.refreshNews() },
+        onToggleSave = { mainVm.toggleSaveNews(it) },
+        bottomContentPadding = bottomContentPadding
+    )
+}
+
+@Composable
+private fun TransfersTabRoute(
+    mainVm: MainViewModel,
+    activeCompetition: CompetitionInfo,
+    bottomContentPadding: Dp
+) {
+    val transfersState by mainVm.transfersState.collectAsStateWithLifecycle()
+    val userRumours by mainVm.userRumours.collectAsStateWithLifecycle()
+    TransfersScreen(
+        activeCompetition = activeCompetition,
+        transfersState = transfersState,
+        userRumours = userRumours,
+        onRefresh = { mainVm.refreshTransfers() },
+        onSubmitRumour = { title, desc, st -> mainVm.submitRumour(title, desc, st) },
+        onDeleteRumour = { mainVm.deleteRumour(it) },
+        bottomContentPadding = bottomContentPadding
+    )
+}
+
+@Composable
+private fun YouthTabRoute(
+    mainVm: MainViewModel,
+    detailVm: DetailViewModel,
+    onOpenClubDetail: (YouthClub) -> Unit,
+    bottomContentPadding: Dp
+) {
+    val youthClubs by mainVm.youthClubsState.collectAsStateWithLifecycle()
+    val favoriteYouthClubs by mainVm.favoriteYouthClubs.collectAsStateWithLifecycle()
+    val youthPlayerSearchQuery by detailVm.youthPlayerSearchQuery.collectAsStateWithLifecycle()
+    val youthPlayerSearchState by detailVm.youthPlayerSearchState.collectAsStateWithLifecycle()
+    YouthFootballScreen(
+        clubs = youthClubs,
+        followedYouthClubs = favoriteYouthClubs,
+        youthPlayerQuery = youthPlayerSearchQuery,
+        youthPlayerSearchState = youthPlayerSearchState,
+        onYouthPlayerQueryChange = { detailVm.updateYouthPlayerSearch(it) },
+        onYouthPlayerClick = { p ->
+            detailVm.openPlayer(
+                playerId = p.id,
+                name = p.name,
+                leagueHint = p.defaultLeague,
+                clubNameHint = p.detail,
+                isRfef = p.isRfef
+            )
+        },
+        onToggleYouthClub = { name, cat -> mainVm.toggleYouthClub(name, cat) },
+        onOpenClubDetail = onOpenClubDetail,
+        bottomContentPadding = bottomContentPadding
+    )
+}
+
+@Composable
+private fun SearchTabRoute(
+    mainVm: MainViewModel,
+    detailVm: DetailViewModel,
+    activeLeagueId: String,
+    onOpenYouthClub: (YouthClub) -> Unit,
+    bottomContentPadding: Dp
+) {
+    val searchQuery by detailVm.searchQuery.collectAsStateWithLifecycle()
+    val playerSearchState by detailVm.playerSearchState.collectAsStateWithLifecycle()
+    val matchedTeams by detailVm.matchingTeamsState.collectAsStateWithLifecycle()
+    val youthClubs by mainVm.youthClubsState.collectAsStateWithLifecycle()
+    SearchScreen(
+        query = searchQuery,
+        playerSearchState = playerSearchState,
+        matchingTeams = matchedTeams,
+        onQueryChange = { detailVm.updateSearchQuery(it) },
+        onAskAi = { q -> detailVm.askInSearchAiMenu(q, activeLeagueId) },
+        onPlayerClick = { p ->
+            detailVm.openPlayer(
+                playerId = p.id,
+                name = p.name,
+                leagueHint = p.defaultLeague,
+                clubNameHint = p.detail,
+                isRfef = p.isRfef
+            )
+        },
+        onTeamClick = { t ->
+            if (t.isYouth || t.leagueId == "rfef.youth" || t.id.startsWith("youth-")) {
+                youthClubs.firstOrNull { it.id == t.id }?.let(onOpenYouthClub)
+            } else {
+                detailVm.openTeam(t.id, t.name, t.leagueId)
+            }
+        },
+        bottomContentPadding = bottomContentPadding
+    )
+}
+
+@Composable
+private fun AiTabRoute(
+    mainVm: MainViewModel,
+    detailVm: DetailViewModel,
+    activeCompetition: CompetitionInfo,
+    activeLeagueId: String,
+    onOpenYouthClub: (YouthClub) -> Unit,
+    bottomContentPadding: Dp
+) {
+    val aiChatMessages by detailVm.aiChatMessages.collectAsStateWithLifecycle()
+    val aiChatStreamingState by detailVm.aiChatStreamingState.collectAsStateWithLifecycle()
+    val aiTabInput by detailVm.aiTabInput.collectAsStateWithLifecycle()
+    val youthClubs by mainVm.youthClubsState.collectAsStateWithLifecycle()
+    AiAssistantScreen(
+        messages = aiChatMessages,
+        streamingState = aiChatStreamingState,
+        input = aiTabInput,
+        activeLeagueName = activeCompetition.name,
+        onInputChange = { detailVm.updateAiTabInput(it) },
+        onSendMessage = { q -> detailVm.sendAiTabMessage(q, activeLeagueId) },
+        onClearChat = { detailVm.clearAiChat() },
+        onTeamClick = { t ->
+            if (t.isYouth || t.leagueId == "rfef.youth" || t.id.startsWith("youth-")) {
+                youthClubs.firstOrNull { it.id == t.id }?.let(onOpenYouthClub)
+            } else {
+                detailVm.openTeam(t.id, t.name, t.leagueId)
+            }
+        },
+        onMatchClick = { ev -> detailVm.openMatch(ev) },
+        bottomContentPadding = bottomContentPadding
+    )
+}
+
+@Composable
+private fun FavoritesTabRoute(
+    mainVm: MainViewModel,
+    detailVm: DetailViewModel,
+    bottomContentPadding: Dp
+) {
+    val favoriteTeams by mainVm.favoriteTeams.collectAsStateWithLifecycle()
+    val favoritePlayers by mainVm.favoritePlayers.collectAsStateWithLifecycle()
+    val savedNews by mainVm.savedNews.collectAsStateWithLifecycle()
+    FavoritesScreen(
+        favoriteTeams = favoriteTeams,
+        favoritePlayers = favoritePlayers,
+        savedNews = savedNews,
+        onTeamClick = { t -> detailVm.openTeam(t.id, t.name, t.leagueId) },
+        onRemoveTeam = { t ->
+            mainVm.toggleFollowTeam(t.id, t.name, t.shortName, t.logo, t.leagueId, t.isRfef)
+        },
+        onPlayerClick = { p ->
+            detailVm.openPlayer(
+                playerId = p.id,
+                name = p.name,
+                leagueHint = p.leagueId,
+                clubNameHint = p.detail,
+                isRfef = p.isRfef
+            )
+        },
+        onRemovePlayer = { p ->
+            mainVm.toggleFollowPlayer(p.id, p.name, p.detail, p.leagueId, p.photoUrl, p.isRfef)
+        },
+        onRemoveNews = { n ->
+            mainVm.toggleSaveNews(
+                NewsArticle(n.id, n.title, n.description, n.dateIso, n.imageUrl, n.articleUrl, n.byline, emptyList())
+            )
+        },
+        onOpenSearch = { mainVm.selectDockTab(MainDockTab.SEARCH) },
+        bottomContentPadding = bottomContentPadding
+    )
+}
+
+@Composable
+private fun AccountTabRoute(
+    mainVm: MainViewModel,
+    userEmail: String?,
+    googlePhotoUrl: String?,
+    isDeveloperMode: Boolean,
+    isLocalEmailAccount: Boolean,
+    onSignOut: () -> Unit,
+    onDeleteLocalAccount: (() -> Unit)?,
+    bottomContentPadding: Dp
+) {
+    val settings by mainVm.settings.collectAsStateWithLifecycle()
+    val alertLogs by mainVm.alertLogs.collectAsStateWithLifecycle()
+    AccountSettingsScreen(
+        settings = settings,
+        userEmail = userEmail,
+        googlePhotoUrl = googlePhotoUrl,
+        isDeveloperMode = isDeveloperMode,
+        isLocalEmailAccount = isLocalEmailAccount,
+        alertLogs = alertLogs,
+        onThemeChange = { mainVm.setThemeMode(it) },
+        onThemeColorChange = { mainVm.setThemeColor(it) },
+        onDefaultLeagueChange = {
+            mainVm.setDefaultLeague(it)
+            mainVm.selectLeague(it)
+        },
+        onAlertScopeChange = { mainVm.setAlertScope(it) },
+        onUpdateProfile = { name, handle -> mainVm.updateProfile(name, handle) },
+        onAvatarUriChange = { mainVm.setAvatarUri(it) },
+        onClearAlerts = { mainVm.clearAlerts() },
+        onSignOut = onSignOut,
+        onDeleteLocalAccount = onDeleteLocalAccount,
+        bottomContentPadding = bottomContentPadding
+    )
+}
+
+@Composable
+private fun PlusTabRoute(
+    mainVm: MainViewModel,
+    detailVm: DetailViewModel,
+    activeCompetition: CompetitionInfo,
+    activeLeagueId: String,
+    bottomContentPadding: Dp
+) {
+    val activePlusSection by mainVm.activePlusSection.collectAsStateWithLifecycle()
+    val savedLineups by mainVm.savedLineups.collectAsStateWithLifecycle()
+    val standingsState by mainVm.standingsState.collectAsStateWithLifecycle()
+    val leadersState by mainVm.leadersState.collectAsStateWithLifecycle()
+    val historyYears by mainVm.historyYears.collectAsStateWithLifecycle()
+    val historySelectedYear by mainVm.historySelectedYear.collectAsStateWithLifecycle()
+    val historyStandingsState by mainVm.historyStandingsState.collectAsStateWithLifecycle()
+    val comparatorLeft by detailVm.comparatorLeft.collectAsStateWithLifecycle()
+    val comparatorRight by detailVm.comparatorRight.collectAsStateWithLifecycle()
+    PlusScreen(
+        activeCompetition = activeCompetition,
+        activePlusSection = activePlusSection,
+        savedLineups = savedLineups,
+        standingsState = standingsState,
+        leadersState = leadersState,
+        historyYears = historyYears,
+        historySelectedYear = historySelectedYear,
+        historyStandingsState = historyStandingsState,
+        comparatorLeft = comparatorLeft,
+        comparatorRight = comparatorRight,
+        onSelectPlusSection = { mainVm.selectPlusSection(it) },
+        onSaveLineup = { mainVm.saveTacticalLineup(it) },
+        onDeleteLineup = { mainVm.deleteTacticalLineup(it) },
+        onSelectHistoryYear = { mainVm.selectHistoryYear(activeLeagueId, it) },
+        onSearchPlayersForCompare = { q -> mainVm.repository.searchPlayersEnriched(q) },
+        onPickComparatorPlayer = { isLeft, p -> detailVm.selectComparatorPlayer(isLeft, p) },
+        onClearComparator = { detailVm.clearComparator() },
+        onTeamClick = { id, name, lg -> detailVm.openTeam(id, name, lg) },
+        bottomContentPadding = bottomContentPadding
+    )
+}
+
+@Composable
+private fun FGFootBallModalsHost(
+    mainVm: MainViewModel,
+    detailVm: DetailViewModel,
+    activeLeagueId: String,
+    selectedYouthClub: YouthClub?,
+    onSelectYouthClub: (YouthClub?) -> Unit
+) {
+    val matchDetailState by detailVm.matchDetailState.collectAsStateWithLifecycle()
+    val teamDetailState by detailVm.teamDetailState.collectAsStateWithLifecycle()
+    val playerProfileState by detailVm.playerProfileState.collectAsStateWithLifecycle()
+    val searchAiOpen by detailVm.searchAiOpen.collectAsStateWithLifecycle()
+    val searchAiQuery by detailVm.searchAiQuery.collectAsStateWithLifecycle()
+    val searchAiState by detailVm.searchAiState.collectAsStateWithLifecycle()
+    val favoriteTeams by mainVm.favoriteTeams.collectAsStateWithLifecycle()
+    val favoritePlayers by mainVm.favoritePlayers.collectAsStateWithLifecycle()
+    val favoriteYouthClubs by mainVm.favoriteYouthClubs.collectAsStateWithLifecycle()
+    val youthClubs by mainVm.youthClubsState.collectAsStateWithLifecycle()
+
+    val favoriteTeamIds = remember(favoriteTeams) { favoriteTeams.map { it.id }.toSet() }
+    val favoritePlayerIds = remember(favoritePlayers) { favoritePlayers.map { it.id }.toSet() }
 
     matchDetailState?.let { state ->
         MatchDetailDialog(
@@ -790,7 +1052,7 @@ private fun FGFootBallRoot(
             club = club,
             isFollowing = isFollowingYouth,
             onToggleFollow = { mainVm.toggleYouthClub(club.name, club.divisions) },
-            onDismiss = { selectedYouthClub = null }
+            onDismiss = { onSelectYouthClub(null) }
         )
     }
 
@@ -802,9 +1064,7 @@ private fun FGFootBallRoot(
             onTeamClick = { t ->
                 detailVm.closeSearchAiMenu()
                 if (t.isYouth || t.leagueId == "rfef.youth" || t.id.startsWith("youth-")) {
-                    youthClubs.firstOrNull { it.id == t.id }?.let { club ->
-                        selectedYouthClub = club
-                    }
+                    youthClubs.firstOrNull { it.id == t.id }?.let(onSelectYouthClub)
                 } else {
                     detailVm.openTeam(t.id, t.name, t.leagueId)
                 }

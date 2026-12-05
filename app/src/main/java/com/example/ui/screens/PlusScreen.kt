@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -26,6 +27,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -58,68 +60,76 @@ fun PlusScreen(
     onSearchPlayersForCompare: suspend (String) -> List<PlayerSearchResult>,
     onPickComparatorPlayer: (isLeft: Boolean, PlayerSearchResult) -> Unit,
     onClearComparator: () -> Unit,
-    onTeamClick: (id: String, name: String, leagueId: String) -> Unit
+    onTeamClick: (id: String, name: String, leagueId: String) -> Unit,
+    bottomContentPadding: Dp = 96.dp
 ) {
     val colors = FgThemeTokens.colors
 
-    Column(
+    LazyColumn(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .testTag("plus_screen"),
+        contentPadding = PaddingValues(bottom = bottomContentPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            text = "FGFootBall Plus",
-            color = colors.text,
-            style = MaterialTheme.typography.headlineSmall
-        )
+        item(key = "plus_header") {
+            Text(
+                text = "FGFootBall Plus",
+                color = colors.text,
+                style = MaterialTheme.typography.headlineSmall
+            )
+        }
 
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(PlusSection.entries, key = { it.name }) { sec ->
-                val selected = sec == activePlusSection
-                Surface(
-                    onClick = { onSelectPlusSection(sec) },
-                    modifier = Modifier.testTag("plus_tab_${sec.name.lowercase()}"),
-                    shape = CircleShape,
-                    color = if (selected) colors.activePillBg else colors.surface,
-                    border = if (selected) null else BorderStroke(1.dp, colors.line)
-                ) {
-                    Text(
-                        text = sec.label,
-                        color = if (selected) colors.activePillText else colors.text,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp)
-                    )
+        item(key = "plus_section_tabs") {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(PlusSection.entries, key = { it.name }) { sec ->
+                    val selected = sec == activePlusSection
+                    Surface(
+                        onClick = { onSelectPlusSection(sec) },
+                        modifier = Modifier.testTag("plus_tab_${sec.name.lowercase()}"),
+                        shape = CircleShape,
+                        color = if (selected) colors.activePillBg else colors.surface,
+                        border = if (selected) null else BorderStroke(1.dp, colors.line)
+                    ) {
+                        Text(
+                            text = sec.label,
+                            color = if (selected) colors.activePillText else colors.text,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp)
+                        )
+                    }
                 }
             }
         }
 
-        when (activePlusSection) {
-            PlusSection.PIZARRA -> TacticalBoardSection(
-                savedLineups = savedLineups,
-                onSaveLineup = onSaveLineup,
-                onDeleteLineup = onDeleteLineup
-            )
-            PlusSection.AVANZADAS -> AdvancedStatsSection(
-                standingsState = standingsState,
-                leadersState = leadersState
-            )
-            PlusSection.COMPARADOR -> ComparatorSection(
-                left = comparatorLeft,
-                right = comparatorRight,
-                onSearch = onSearchPlayersForCompare,
-                onPickPlayer = onPickComparatorPlayer,
-                onClear = onClearComparator
-            )
-            PlusSection.HISTORICAS -> HistoricalStandingsSection(
-                activeCompetition = activeCompetition,
-                years = historyYears,
-                selectedYear = historySelectedYear,
-                standingsState = historyStandingsState,
-                onSelectYear = onSelectHistoryYear,
-                onTeamClick = onTeamClick
-            )
+        item(key = "plus_body_${activePlusSection.name}") {
+            when (activePlusSection) {
+                PlusSection.PIZARRA -> TacticalBoardSection(
+                    savedLineups = savedLineups,
+                    onSaveLineup = onSaveLineup,
+                    onDeleteLineup = onDeleteLineup
+                )
+                PlusSection.AVANZADAS -> AdvancedStatsSection(
+                    standingsState = standingsState,
+                    leadersState = leadersState
+                )
+                PlusSection.COMPARADOR -> ComparatorSection(
+                    left = comparatorLeft,
+                    right = comparatorRight,
+                    onSearch = onSearchPlayersForCompare,
+                    onPickPlayer = onPickComparatorPlayer,
+                    onClear = onClearComparator
+                )
+                PlusSection.HISTORICAS -> HistoricalStandingsSection(
+                    activeCompetition = activeCompetition,
+                    years = historyYears,
+                    selectedYear = historySelectedYear,
+                    standingsState = historyStandingsState,
+                    onSelectYear = onSelectHistoryYear,
+                    onTeamClick = onTeamClick
+                )
+            }
         }
     }
 }
@@ -286,7 +296,7 @@ private fun TacticalBoardSection(
                 colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
                 modifier = Modifier.heightIn(min = 50.dp).testTag("save_lineup_button")
             ) {
-                Icon(Icons.Rounded.Save, contentDescription = null)
+                Icon(FgIcons.Save, contentDescription = null)
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Guardar")
             }
@@ -320,7 +330,7 @@ private fun TacticalBoardSection(
                             Text("${saved.formation} · ${saved.side}", color = colors.textMuted, style = MaterialTheme.typography.labelSmall)
                         }
                         IconButton(onClick = { onDeleteLineup(saved.id) }) {
-                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Borrar pizarra", tint = colors.danger)
+                            Icon(FgIcons.DeleteOutline, contentDescription = "Borrar pizarra", tint = colors.danger)
                         }
                     }
                 }
@@ -616,7 +626,7 @@ private fun CompareSlotCard(
             verticalArrangement = Arrangement.Center
         ) {
             if (profile == null) {
-                Icon(Icons.Rounded.PersonAdd, contentDescription = label, tint = colors.accent)
+                Icon(FgIcons.PersonAdd, contentDescription = label, tint = colors.accent)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(label, color = colors.textMuted, style = MaterialTheme.typography.labelMedium)
             } else {

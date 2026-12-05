@@ -2,9 +2,10 @@ package com.example.data.remote
 
 import com.example.data.model.NewsArticle
 import com.example.data.model.TransferItem
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.net.URLEncoder
 import java.util.Locale
@@ -35,11 +36,11 @@ object NewsTranslator {
         return esHits >= 2 && enHits == 0
     }
 
-    suspend fun translateNews(articles: List<NewsArticle>, lang: String): List<NewsArticle> {
-        if (lang != "es" || articles.isEmpty()) return articles
+    suspend fun translateNews(articles: List<NewsArticle>, lang: String): List<NewsArticle> = withContext(Dispatchers.Default) {
+        if (lang != "es" || articles.isEmpty()) return@withContext articles
         val inputs = articles.flatMap { listOf(it.title, it.description) }
         val translated = translateBatchToSpanish(inputs)
-        return articles.map { a ->
+        articles.map { a ->
             a.copy(
                 title = translated[a.title]?.takeIf { it.isNotBlank() } ?: a.title,
                 description = translated[a.description]?.takeIf { it.isNotBlank() } ?: a.description
@@ -47,11 +48,11 @@ object NewsTranslator {
         }
     }
 
-    suspend fun translateTransfers(items: List<TransferItem>, lang: String): List<TransferItem> {
-        if (lang != "es" || items.isEmpty()) return items
+    suspend fun translateTransfers(items: List<TransferItem>, lang: String): List<TransferItem> = withContext(Dispatchers.Default) {
+        if (lang != "es" || items.isEmpty()) return@withContext items
         val inputs = items.flatMap { listOf(it.title, it.description) }
         val translated = translateBatchToSpanish(inputs)
-        return items.map { item ->
+        items.map { item ->
             item.copy(
                 title = translated[item.title]?.takeIf { it.isNotBlank() } ?: item.title,
                 description = translated[item.description]?.takeIf { it.isNotBlank() } ?: item.description
@@ -59,7 +60,7 @@ object NewsTranslator {
         }
     }
 
-    suspend fun translateBatchToSpanish(rawTexts: List<String>): Map<String, String> = coroutineScope {
+    suspend fun translateBatchToSpanish(rawTexts: List<String>): Map<String, String> = withContext(Dispatchers.Default) {
         val result = HashMap<String, String>()
         val toTranslate = LinkedHashSet<String>()
         for (raw in rawTexts) {
@@ -75,7 +76,7 @@ object NewsTranslator {
                 toTranslate.add(clean)
             }
         }
-        if (toTranslate.isEmpty()) return@coroutineScope result
+        if (toTranslate.isEmpty()) return@withContext result
 
         val chunks = mutableListOf<List<String>>()
         var current = mutableListOf<String>()
@@ -132,18 +133,18 @@ object NewsTranslator {
         return if (status == 200 && out.isNotBlank()) out else text
     }
 
-    private suspend fun callGoogleGtx(text: String): String? {
-        val enc = runCatching { URLEncoder.encode(text, "UTF-8") }.getOrNull() ?: return null
+    private suspend fun callGoogleGtx(text: String): String? = withContext(Dispatchers.Default) {
+        val enc = runCatching { URLEncoder.encode(text, "UTF-8") }.getOrNull() ?: return@withContext null
         val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=es&dt=t&q=$enc"
-        val raw = runCatching { HttpClientProvider.fetchText(url) }.getOrNull() ?: return null
-        val root = runCatching { JSONArray(raw) }.getOrNull() ?: return null
-        val segments = root.optJSONArray(0) ?: return null
+        val raw = runCatching { HttpClientProvider.fetchText(url) }.getOrNull() ?: return@withContext null
+        val root = runCatching { JSONArray(raw) }.getOrNull() ?: return@withContext null
+        val segments = root.optJSONArray(0) ?: return@withContext null
         val sb = StringBuilder()
         for (i in 0 until segments.length()) {
             val seg = segments.optJSONArray(i) ?: continue
             val piece = seg.optString(0)
             if (piece.isNotEmpty() && piece != "null") sb.append(piece)
         }
-        return sb.toString().trim().takeIf { it.isNotBlank() }
+        sb.toString().trim().takeIf { it.isNotBlank() }
     }
 }

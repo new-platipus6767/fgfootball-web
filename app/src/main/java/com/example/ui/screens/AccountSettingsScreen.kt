@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -11,10 +12,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,15 +25,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.data.local.AlertLogEntity
 import com.example.data.model.*
+import com.example.ui.components.AvatarImageHelper
 import com.example.ui.components.CompetitionLogo
-import com.example.ui.components.FormatUtils
+import com.example.ui.components.FgIcons
 import com.example.ui.theme.FgThemeTokens
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -52,10 +57,13 @@ fun AccountSettingsScreen(
     onAvatarUriChange: (String) -> Unit,
     onClearAlerts: () -> Unit,
     onSignOut: () -> Unit,
-    onDeleteLocalAccount: (() -> Unit)? = null
+    onDeleteLocalAccount: (() -> Unit)? = null,
+    bottomContentPadding: Dp = 96.dp
 ) {
     val colors = FgThemeTokens.colors
     val context = LocalContext.current
+    val density = LocalDensity.current
+    val avatarPx = remember(density) { with(density) { 62.dp.roundToPx() }.coerceAtLeast(96) }
     var showEditProfile by remember { mutableStateOf(false) }
     var showLegalDialog by remember { mutableStateOf(false) }
     var showLeagueMenu by remember { mutableStateOf(false) }
@@ -71,19 +79,23 @@ fun AccountSettingsScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { /* Permission response handled silently; app still displays in-app goal banner */ }
 
-    Column(
+    LazyColumn(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .testTag("account_screen"),
+        contentPadding = PaddingValues(bottom = bottomContentPadding),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(
-            text = "Cuenta y Ajustes",
-            color = colors.text,
-            style = MaterialTheme.typography.headlineSmall
-        )
+        item(key = "account_header") {
+            Text(
+                text = "Cuenta y Ajustes",
+                color = colors.text,
+                style = MaterialTheme.typography.headlineSmall
+            )
+        }
 
         // Profile Card
+        item(key = "account_profile") {
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = colors.surface,
@@ -109,10 +121,25 @@ fun AccountSettingsScreen(
                         .testTag("pick_avatar_button"),
                     contentAlignment = Alignment.Center
                 ) {
-                    val resolvedAvatar = settings.avatarUri.ifBlank { googlePhotoUrl.orEmpty() }
-                    if (resolvedAvatar.isNotBlank()) {
+                    val resolvedAvatar = remember(settings.avatarUri, googlePhotoUrl) {
+                        val candidate = settings.avatarUri.trim()
+                        val validCandidate = if (candidate.startsWith("content://")) "" else candidate
+                        validCandidate.ifBlank { googlePhotoUrl.orEmpty() }
+                    }
+                    val avatarModel = remember(resolvedAvatar) {
+                        AvatarImageHelper.decodeAvatarModel(resolvedAvatar)
+                    }
+                    if (avatarModel != null) {
+                        val avatarRequest = remember(avatarModel, avatarPx, context) {
+                            ImageRequest.Builder(context)
+                                .data(avatarModel)
+                                .size(avatarPx, avatarPx)
+                                .bitmapConfig(Bitmap.Config.RGB_565)
+                                .crossfade(false)
+                                .build()
+                        }
                         AsyncImage(
-                            model = resolvedAvatar,
+                            model = avatarRequest,
                             contentDescription = "Avatar de perfil",
                             modifier = Modifier.fillMaxSize().clip(CircleShape),
                             contentScale = ContentScale.Crop
@@ -140,7 +167,7 @@ fun AccountSettingsScreen(
                             modifier = Modifier.padding(top = 3.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Code,
+                                imageVector = FgIcons.Code,
                                 contentDescription = "Modo Desarrollador",
                                 tint = colors.warn,
                                 modifier = Modifier.size(13.dp)
@@ -176,7 +203,7 @@ fun AccountSettingsScreen(
                             modifier = Modifier.padding(top = 3.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.VerifiedUser,
+                                imageVector = FgIcons.VerifiedUser,
                                 contentDescription = "Cuenta Google sincronizada",
                                 tint = colors.live,
                                 modifier = Modifier.size(13.dp)
@@ -198,8 +225,10 @@ fun AccountSettingsScreen(
                 }
             }
         }
+        }
 
         // Theme Mode & App Color
+        item(key = "account_theme") {
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = colors.surface,
@@ -270,8 +299,10 @@ fun AccountSettingsScreen(
                 }
             }
         }
+        }
 
         // Default Competition
+        item(key = "account_league") {
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = colors.surface,
@@ -318,8 +349,10 @@ fun AccountSettingsScreen(
                 }
             }
         }
+        }
 
         // Goal Monitor & Alerts
+        item(key = "account_alerts") {
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = colors.surface,
@@ -362,8 +395,10 @@ fun AccountSettingsScreen(
                 }
             }
         }
+        }
 
         // Alert Inbox
+        item(key = "account_inbox") {
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = colors.surface,
@@ -389,8 +424,10 @@ fun AccountSettingsScreen(
                 }
             }
         }
+        }
 
         // Legal & Sources
+        item(key = "account_legal") {
         Surface(
             onClick = { showLegalDialog = true },
             shape = RoundedCornerShape(16.dp),
@@ -404,11 +441,13 @@ fun AccountSettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Privacidad, créditos y fuentes de datos", color = colors.text, style = MaterialTheme.typography.titleSmall)
-                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.textMuted)
+                Icon(FgIcons.ChevronRight, contentDescription = null, tint = colors.textMuted)
             }
+        }
         }
 
         // Sign Out button
+        item(key = "account_signout") {
         OutlinedButton(
             onClick = onSignOut,
             modifier = Modifier
@@ -420,7 +459,7 @@ fun AccountSettingsScreen(
             colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger)
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.Logout,
+                imageVector = FgIcons.Logout,
                 contentDescription = "Cerrar sesión",
                 modifier = Modifier.size(18.dp)
             )
@@ -431,8 +470,10 @@ fun AccountSettingsScreen(
                 fontWeight = FontWeight.Bold
             )
         }
+        }
 
         if (isLocalEmailAccount && onDeleteLocalAccount != null) {
+            item(key = "account_delete_local") {
             TextButton(
                 onClick = { showDeleteConfirm = true },
                 modifier = Modifier
@@ -444,6 +485,7 @@ fun AccountSettingsScreen(
                     color = colors.danger.copy(alpha = 0.85f),
                     style = MaterialTheme.typography.labelLarge
                 )
+            }
             }
         }
     }

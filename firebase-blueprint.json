@@ -33,7 +33,7 @@
         },
         "avatarUri": {
           "type": "string",
-          "description": "Optional avatar URI or photo URL"
+          "description": "Optional avatar URI, photo URL, or compact 144x144 JPEG data URI (max 24576 chars)"
         },
         "createdAt": {
           "type": "string",

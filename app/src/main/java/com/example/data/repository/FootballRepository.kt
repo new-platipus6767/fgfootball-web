@@ -8,11 +8,13 @@ import com.example.data.remote.FotMobRfefService
 import com.example.data.remote.NewsTranslator
 import com.example.data.remote.PlayerMediaAndCareerService
 import com.example.data.remote.RfefSeasonBundle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.Normalizer
@@ -23,6 +25,7 @@ import java.util.TimeZone
 
 class FootballRepository(context: Context) {
     private val appContext = context.applicationContext
+    val context: Context get() = appContext
     private val db = AppDatabase.getInstance(appContext)
     private val dao = db.favoritesDao()
     private val youthLogosPrefs = appContext.getSharedPreferences("fgfootball_youth_logos", Context.MODE_PRIVATE)
@@ -39,6 +42,16 @@ class FootballRepository(context: Context) {
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: FootballRepository(context.applicationContext).also { INSTANCE = it }
             }
+
+        private val isoUtcFmt = object : ThreadLocal<SimpleDateFormat>() {
+            override fun initialValue(): SimpleDateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+        }
+
+        private val ymdFmt = object : ThreadLocal<SimpleDateFormat>() {
+            override fun initialValue(): SimpleDateFormat = SimpleDateFormat("yyyyMMdd", Locale.US)
+        }
 
         private val CONMEBOL_ABBRS = setOf("ARG", "BRA", "URU", "COL", "CHI", "ECU", "PAR", "PER", "VEN", "BOL")
         private val UEFA_ABBRS = setOf(
@@ -283,15 +296,13 @@ class FootballRepository(context: Context) {
     }
 
     suspend fun addRumour(title: String, description: String, status: TransferStatus) {
-        val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
-        sdf.timeZone = TimeZone.getTimeZone("UTC")
         dao.insertRumour(
             UserRumourEntity(
                 title = title.trim(),
                 description = description.trim(),
                 statusName = status.name,
                 source = "Comunidad FGFootBall",
-                dateIso = sdf.format(Date())
+                dateIso = isoUtcFmt.get()!!.format(Date())
             )
         )
     }
@@ -335,14 +346,12 @@ class FootballRepository(context: Context) {
     suspend fun loadHomeScoreboardProgressive(
         leagueId: String,
         onPartial: suspend (List<MatchEvent>, Boolean) -> Unit
-    ): Pair<List<MatchEvent>, Boolean> = coroutineScope {
+    ): Pair<List<MatchEvent>, Boolean> = withContext(Dispatchers.Default) {
         if (leagueId == "esp.1") {
             val esp1Def = async { runCatching { espn.scoreboard("esp.1").second }.getOrDefault(emptyList()) }
             val esp2Def = async { runCatching { espn.scoreboard("esp.2").second }.getOrDefault(emptyList()) }
             val fastRfef1Def = async { runCatching { rfef.loadFastCachedOrSnapshot("rfef.1") }.getOrNull() }
             val fastRfef2Def = async { runCatching { rfef.loadFastCachedOrSnapshot("rfef.2") }.getOrNull() }
-            val liveRfef1Def = async { runCatching { rfef.loadRfefSeason("rfef.1") }.getOrNull() }
-            val liveRfef2Def = async { runCatching { rfef.loadRfefSeason("rfef.2") }.getOrNull() }
 
             val esp1 = esp1Def.await()
             val esp2 = esp2Def.await()
@@ -358,8 +367,9 @@ class FootballRepository(context: Context) {
             val partialFallback = (fastRfef1?.isFallback == true) || (fastRfef2?.isFallback == true)
             onPartial(partialList, partialFallback)
 
-            val rfef1Bundle = liveRfef1Def.await()
-            val rfef2Bundle = liveRfef2Def.await()
+            // Refresh live RFEF bundles sequentially after partial UI emission to avoid cold-start CPU/network stampede
+            val rfef1Bundle = runCatching { rfef.loadRfefSeason("rfef.1") }.getOrNull() ?: fastRfef1
+            val rfef2Bundle = runCatching { rfef.loadRfefSeason("rfef.2") }.getOrNull() ?: fastRfef2
             val combined = buildList {
                 addAll(esp1)
                 addAll(esp2)
@@ -367,12 +377,12 @@ class FootballRepository(context: Context) {
                 addAll(pickClosestWindow(rfef2Bundle?.events.orEmpty()))
             }
             val anyFallback = (rfef1Bundle?.isFallback == true) || (rfef2Bundle?.isFallback == true)
-            return@coroutineScope combined to anyFallback
+            return@withContext combined to anyFallback
         }
         loadHomeScoreboard(leagueId)
     }
 
-    suspend fun loadHomeScoreboard(leagueId: String): Pair<List<MatchEvent>, Boolean> = coroutineScope {
+    suspend fun loadHomeScoreboard(leagueId: String): Pair<List<MatchEvent>, Boolean> = withContext(Dispatchers.Default) {
         if (leagueId == "esp.1") {
             val esp1Def = async { runCatching { espn.scoreboard("esp.1").second }.getOrNull() }
             val esp2Def = async { runCatching { espn.scoreboard("esp.2").second }.getOrDefault(emptyList()) }
@@ -391,7 +401,7 @@ class FootballRepository(context: Context) {
                 addAll(pickClosestWindow(rfef2Bundle?.events.orEmpty()))
             }
             val anyFallback = (rfef1Bundle?.isFallback == true) || (rfef2Bundle?.isFallback == true)
-            return@coroutineScope combined to anyFallback
+            return@withContext combined to anyFallback
         }
         if (leagueId.startsWith("rfef")) {
             val bundle = rfef.loadRfefSeason(leagueId)
@@ -403,7 +413,7 @@ class FootballRepository(context: Context) {
         }
     }
 
-    suspend fun loadScoreboardByDate(leagueId: String, dateYmd: String?): Pair<List<MatchEvent>, Boolean> = coroutineScope {
+    suspend fun loadScoreboardByDate(leagueId: String, dateYmd: String?): Pair<List<MatchEvent>, Boolean> = withContext(Dispatchers.Default) {
         if (leagueId == "esp.1") {
             val esp1Def = async { runCatching { espn.scoreboard("esp.1", dateYmd).second }.getOrDefault(emptyList()) }
             val esp2Def = async { runCatching { espn.scoreboard("esp.2", dateYmd).second }.getOrDefault(emptyList()) }
@@ -428,7 +438,7 @@ class FootballRepository(context: Context) {
                 addAll(filterRfef(rfef2Bundle))
             }
             val anyFallback = (rfef1Bundle?.isFallback == true) || (rfef2Bundle?.isFallback == true)
-            return@coroutineScope combined to anyFallback
+            return@withContext combined to anyFallback
         }
         if (leagueId.startsWith("rfef")) {
             val bundle = rfef.loadRfefSeason(leagueId)
@@ -451,11 +461,11 @@ class FootballRepository(context: Context) {
 
     suspend fun loadStandingsAndGames(
         leagueId: String
-    ): Pair<StandingsResult, List<MatchEvent>> = coroutineScope {
+    ): Pair<StandingsResult, List<MatchEvent>> = withContext(Dispatchers.Default) {
         if (leagueId.startsWith("rfef")) {
             val bundle = rfef.loadRfefSeason(leagueId)
             val rows = bundle.tablesByGroup[1].orEmpty()
-            return@coroutineScope StandingsResult(
+            return@withContext StandingsResult(
                 leagueId = leagueId,
                 seasonDisplay = "2026–27",
                 groupName = "Grupo 1",
@@ -469,13 +479,13 @@ class FootballRepository(context: Context) {
         stDef.await() to gmDef.await()
     }
 
-    suspend fun loadNews(leagueId: String, lang: String = "es"): List<NewsArticle> {
+    suspend fun loadNews(leagueId: String, lang: String = "es"): List<NewsArticle> = withContext(Dispatchers.Default) {
         val effective = if (leagueId.startsWith("rfef")) "esp.1" else leagueId
         val articles = espn.news(effective, 30)
-        return NewsTranslator.translateNews(articles, lang)
+        NewsTranslator.translateNews(articles, lang)
     }
 
-    suspend fun loadTransfers(leagueId: String, lang: String = "es"): List<TransferItem> {
+    suspend fun loadTransfers(leagueId: String, lang: String = "es"): List<TransferItem> = withContext(Dispatchers.Default) {
         val effective = if (leagueId.startsWith("rfef")) "esp.1" else leagueId
         val articles = espn.news(effective, 35)
         val filtered = articles.mapNotNull { a ->
@@ -515,10 +525,10 @@ class FootballRepository(context: Context) {
                 url = a.articleUrl
             )
         }
-        return NewsTranslator.translateTransfers(baseList, lang)
+        NewsTranslator.translateTransfers(baseList, lang)
     }
 
-    suspend fun searchPlayersEnriched(query: String): List<PlayerSearchResult> = coroutineScope {
+    suspend fun searchPlayersEnriched(query: String): List<PlayerSearchResult> = withContext(Dispatchers.Default) {
         val espnDef = async { runCatching { espn.searchPlayers(query) }.getOrDefault(emptyList()) }
         val fmDef = async { runCatching { playerMedia.searchFotMobPlayers(query) }.getOrDefault(emptyList()) }
         val espnList = espnDef.await()
@@ -805,7 +815,7 @@ class FootballRepository(context: Context) {
         clubIdHint: String? = null,
         clubNameHint: String = "",
         isRfef: Boolean = false
-    ): PlayerProfile = coroutineScope {
+    ): PlayerProfile = withContext(Dispatchers.Default) {
         val isTsdbId = playerId.startsWith("tsdb:")
         val effectiveRfef = isRfef || playerId.startsWith("fm:") || isTsdbId
         val cleanId = playerId.removePrefix("fm:").removePrefix("tsdb:")
@@ -835,7 +845,7 @@ class FootballRepository(context: Context) {
                         clubName = rfefProfile.clubName.ifBlank { fallback.clubHint }
                     )
                 }
-                return@coroutineScope enrichPlayedScopeOptions(enriched)
+                return@withContext enrichPlayedScopeOptions(enriched)
             }
             if (isTsdbId || cleanId.isBlank() || !cleanId.all(Char::isDigit)) {
                 val media = playerMedia.resolveMediaAndCareer(name, clubNameHint)
@@ -860,7 +870,7 @@ class FootballRepository(context: Context) {
                     career = media.career,
                     isRfef = true
                 )
-                return@coroutineScope enrichPlayedScopeOptions(synthetic)
+                return@withContext enrichPlayedScopeOptions(synthetic)
             }
         }
         val espnDef = async {
@@ -922,7 +932,7 @@ class FootballRepository(context: Context) {
         enrichPlayedScopeOptions(baseProfile)
     }
 
-    suspend fun enrichPlayedScopeOptions(profile: PlayerProfile): PlayerProfile = coroutineScope {
+    suspend fun enrichPlayedScopeOptions(profile: PlayerProfile): PlayerProfile = withContext(Dispatchers.Default) {
         val catalog = runCatching { rfef.loadTeamCatalog() }.getOrDefault(emptyList())
         val isWomensPlayer = profile.activeLeagueId == "esp.w.1" || profile.activeLeagueId == "eng.w.1"
         val scopedCatalog = if (isWomensPlayer) {
@@ -1265,7 +1275,7 @@ class FootballRepository(context: Context) {
         return "fifa.world"
     }
 
-    suspend fun loadTeamDetail(teamId: String, teamName: String, leagueId: String): TeamDetailResult = coroutineScope {
+    suspend fun loadTeamDetail(teamId: String, teamName: String, leagueId: String): TeamDetailResult = withContext(Dispatchers.Default) {
         if (teamId.startsWith("rfef") || leagueId.startsWith("rfef")) {
             val effectiveLeague = if (leagueId.startsWith("rfef")) leagueId else "rfef.1"
             val numericId = teamId.substringAfterLast("-")
@@ -1305,7 +1315,7 @@ class FootballRepository(context: Context) {
                 concededPerMatch = if (played > 0) ga.toDouble() / played else 0.0,
                 form = form.takeLast(5).reversed()
             )
-            return@coroutineScope TeamDetailResult(
+            return@withContext TeamDetailResult(
                 id = teamId,
                 name = teamName,
                 logo = FotMobRfefService.teamLogo(numericId),
@@ -1491,7 +1501,7 @@ class FootballRepository(context: Context) {
 
     private fun formatYmd(epochMs: Long): String {
         if (epochMs <= 0L) return ""
-        return SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(epochMs))
+        return ymdFmt.get()!!.format(Date(epochMs))
     }
 
     private fun String.containsAny(vararg needles: String): Boolean =

@@ -38,7 +38,7 @@ service cloud.firestore {
              data.defaultLeagueId is string && data.defaultLeagueId.size() >= 1 && data.defaultLeagueId.size() <= 40 &&
              data.themeMode is string && data.themeMode in ['DARK', 'LIGHT', 'SYSTEM'] &&
              data.alertScope is string && data.alertScope in ['ALL', 'FAVORITES', 'OFF'] &&
-             (!('avatarUri' in data) || data.avatarUri == null || (data.avatarUri is string && data.avatarUri.size() <= 600)) &&
+             (!('avatarUri' in data) || data.avatarUri == null || (data.avatarUri is string && data.avatarUri.size() <= 24576)) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }

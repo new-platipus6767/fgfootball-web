@@ -104,7 +104,14 @@ const Cloud = {
     if (!user?.uid) return;
     const ref = userDocRef(user.uid);
     const snap = await getDoc(ref);
-    if (snap.exists()) return;
+    const rawAvatar = String(fallbackSettings.avatarUri || user.photoURL || '').trim();
+    if (snap.exists()) {
+      const existingAvatar = String(snap.data()?.avatarUri || '');
+      if (!existingAvatar && rawAvatar && rawAvatar.startsWith('data:image/') && rawAvatar.length <= 24576) {
+        await updateDoc(ref, { avatarUri: rawAvatar, updatedAt: serverTimestamp() });
+      }
+      return;
+    }
 
     const googleName = String(user.displayName || '').slice(0, 60).trim()
       || String(fallbackSettings.userName || 'Aficionado').slice(0, 60);
@@ -128,8 +135,7 @@ const Cloud = {
       updatedAt: serverTimestamp()
     };
 
-    const rawAvatar = String(fallbackSettings.avatarUri || user.photoURL || '');
-    if (rawAvatar && rawAvatar.length <= 600) {
+    if (rawAvatar && rawAvatar.length <= 24576) {
       payload.avatarUri = rawAvatar;
     }
     await setDoc(ref, payload);
@@ -298,10 +304,27 @@ const Cloud = {
     if (updates.themeMode !== undefined && ['DARK', 'LIGHT', 'SYSTEM'].includes(updates.themeMode)) safe.themeMode = updates.themeMode;
     if (updates.alertScope !== undefined && ['ALL', 'FAVORITES', 'OFF'].includes(updates.alertScope)) safe.alertScope = updates.alertScope;
     if (updates.avatarUri !== undefined) {
-      const av = String(updates.avatarUri || '');
-      if (av.length <= 600) safe.avatarUri = av;
+      const av = String(updates.avatarUri || '').trim();
+      if (av.length <= 24576) safe.avatarUri = av;
     }
-    await updateDoc(userDocRef(uid), safe);
+    const ref = userDocRef(uid);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      const fbUser = auth.currentUser;
+      const emailPrefix = String(fbUser?.email || '').split('@')[0].slice(0, 38);
+      await setDoc(ref, {
+        userId: uid,
+        displayName: String(fbUser?.displayName || 'Aficionado').slice(0, 60) || 'Aficionado',
+        handle: (emailPrefix ? `@${emailPrefix}` : '@fgfootball').slice(0, 40),
+        defaultLeagueId: 'esp.1',
+        themeMode: 'DARK',
+        alertScope: 'FAVORITES',
+        createdAt: serverTimestamp(),
+        ...safe
+      });
+    } else {
+      await updateDoc(ref, safe);
+    }
   },
 
   async setFavoriteTeam(uid, team, follow) {

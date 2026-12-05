@@ -1,6 +1,7 @@
 package com.example.data.remote
 
 import android.content.Context
+import android.graphics.Bitmap
 import coil.ImageLoader
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
@@ -33,14 +34,14 @@ object HttpClientProvider {
         }
     }
 
-    private fun buildDispatcher(): Dispatcher = Dispatcher().apply {
-        maxRequests = 64
-        maxRequestsPerHost = 16
+    private fun buildDispatcher(maxReq: Int, maxPerHost: Int): Dispatcher = Dispatcher().apply {
+        maxRequests = maxReq
+        maxRequestsPerHost = maxPerHost
     }
 
     val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .dispatcher(buildDispatcher())
+            .dispatcher(buildDispatcher(maxReq = 32, maxPerHost = 10))
             .connectTimeout(7, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .writeTimeout(8, TimeUnit.SECONDS)
@@ -50,7 +51,7 @@ object HttpClientProvider {
 
     val imageClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .dispatcher(buildDispatcher())
+            .dispatcher(buildDispatcher(maxReq = 16, maxPerHost = 6))
             .connectTimeout(7, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .followRedirects(true)
@@ -77,17 +78,18 @@ object HttpClientProvider {
             .okHttpClient(imageClient)
             .memoryCache {
                 MemoryCache.Builder(appContext)
-                    .maxSizePercent(0.25)
+                    .maxSizePercent(0.12)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(File(appContext.cacheDir, "fgfootball_image_cache"))
-                    .maxSizeBytes(64L * 1024L * 1024L)
+                    .maxSizeBytes(24L * 1024L * 1024L)
                     .build()
             }
+            .bitmapConfig(Bitmap.Config.RGB_565)
             .respectCacheHeaders(false)
-            .crossfade(true)
+            .crossfade(false)
             .build()
     }
 
@@ -162,6 +164,8 @@ object HttpClientProvider {
 
     suspend fun fetchJson(url: String, customHeaders: Map<String, String> = emptyMap()): JSONObject? {
         val raw = fetchText(url, customHeaders) ?: return null
-        return JSONObject(raw)
+        return withContext(Dispatchers.Default) {
+            runCatching { JSONObject(raw) }.getOrNull()
+        }
     }
 }

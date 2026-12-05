@@ -287,25 +287,36 @@ class CloudSyncRepository(
             val uid = requireAuthorizedUser(user.uid)
             val docRef = userDoc(uid)
             val snap = docRef.get().await()
+            val candidateAvatar = fallbackSettings.avatarUri
+                .ifBlank { user.photoUrl?.toString().orEmpty() }
+                .trim()
+                .takeIf { it.isNotBlank() && !it.startsWith("content://") && it.length <= 24576 }
+                .orEmpty()
             if (!snap.exists()) {
                 val googleName = user.displayName?.take(60).orEmpty().ifBlank { fallbackSettings.userName }
                 val emailPrefix = user.email?.substringBefore("@")?.take(38).orEmpty()
                 val handle = if (emailPrefix.isNotBlank()) "@$emailPrefix" else fallbackSettings.userHandle
                 val payload = mutableMapOf<String, Any>(
                     "userId" to uid,
-                    "displayName" to googleName.take(60),
-                    "handle" to handle.take(40),
-                    "defaultLeagueId" to fallbackSettings.defaultLeagueId.take(40),
+                    "displayName" to googleName.take(60).ifBlank { "Aficionado" },
+                    "handle" to handle.take(40).ifBlank { "@fgfootball" },
+                    "defaultLeagueId" to fallbackSettings.defaultLeagueId.take(40).ifBlank { "esp.1" },
                     "themeMode" to fallbackSettings.themeMode.name,
                     "alertScope" to fallbackSettings.alertScope.name,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-                val photo = fallbackSettings.avatarUri.ifBlank { user.photoUrl?.toString().orEmpty() }.take(600)
-                if (photo.isNotBlank()) {
-                    payload["avatarUri"] = photo
+                if (candidateAvatar.isNotBlank()) {
+                    payload["avatarUri"] = candidateAvatar
                 }
                 docRef.set(payload).await()
+            } else if (snap.getString("avatarUri").isNullOrBlank() && candidateAvatar.startsWith("data:image/")) {
+                docRef.update(
+                    mapOf(
+                        "avatarUri" to candidateAvatar,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -315,13 +326,45 @@ class CloudSyncRepository(
             Result.failure(e)
         }
 
-    suspend fun updateProfileFields(userId: String, updates: Map<String, Any>): Result<Unit> =
+    suspend fun updateProfileFields(
+        userId: String,
+        updates: Map<String, Any>,
+        fallbackSettings: AppSettings = AppSettings()
+    ): Result<Unit> =
         try {
             val uid = requireAuthorizedUser(userId)
-            val safeUpdates = updates.toMutableMap().apply {
-                this["updatedAt"] = FieldValue.serverTimestamp()
+            val safeUpdates = updates.toMutableMap()
+            val rawAvatar = safeUpdates["avatarUri"] as? String
+            if (rawAvatar != null) {
+                val cleanAvatar = rawAvatar.trim()
+                if (cleanAvatar.startsWith("content://") || cleanAvatar.length > 24576) {
+                    safeUpdates.remove("avatarUri")
+                } else {
+                    safeUpdates["avatarUri"] = cleanAvatar
+                }
             }
-            userDoc(uid).update(safeUpdates).await()
+            safeUpdates["updatedAt"] = FieldValue.serverTimestamp()
+            val docRef = userDoc(uid)
+            val snap = docRef.get().await()
+            if (!snap.exists()) {
+                val fbUser = auth.currentUser
+                val googleName = fbUser?.displayName?.take(60).orEmpty().ifBlank { fallbackSettings.userName }
+                val emailPrefix = fbUser?.email?.substringBefore("@")?.take(38).orEmpty()
+                val handle = if (emailPrefix.isNotBlank()) "@$emailPrefix" else fallbackSettings.userHandle
+                val createPayload = mutableMapOf<String, Any>(
+                    "userId" to uid,
+                    "displayName" to googleName.take(60).ifBlank { "Aficionado" },
+                    "handle" to handle.take(40).ifBlank { "@fgfootball" },
+                    "defaultLeagueId" to fallbackSettings.defaultLeagueId.take(40).ifBlank { "esp.1" },
+                    "themeMode" to fallbackSettings.themeMode.name,
+                    "alertScope" to fallbackSettings.alertScope.name,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+                createPayload.putAll(safeUpdates)
+                docRef.set(createPayload).await()
+            } else {
+                docRef.update(safeUpdates).await()
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

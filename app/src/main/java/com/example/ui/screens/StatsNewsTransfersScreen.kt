@@ -1,16 +1,18 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,9 +25,11 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.data.model.*
 import com.example.data.remote.CloudSyncRepository
 import com.example.data.remote.EspnService
@@ -40,64 +44,76 @@ fun StatsScreen(
     leadersState: UiState<LeagueLeaders>,
     standingsState: UiState<StandingsResult>,
     onRefresh: () -> Unit,
-    onPlayerClick: (LeaderEntry) -> Unit
+    onPlayerClick: (LeaderEntry) -> Unit,
+    bottomContentPadding: Dp = 96.dp
 ) {
     val colors = FgThemeTokens.colors
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Goleadores, 1 = Asistentes, 2 = Goles equipo
 
-    Column(
+    LazyColumn(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .testTag("stats_screen"),
+        contentPadding = PaddingValues(bottom = bottomContentPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Estadísticas · ${activeCompetition.shortName}",
-                color = colors.text,
-                style = MaterialTheme.typography.headlineSmall
-            )
-            IconButton(onClick = onRefresh, modifier = Modifier.testTag("stats_refresh_button")) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Actualizar estadísticas", tint = colors.textMuted)
+        item(key = "stats_header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Estadísticas · ${activeCompetition.shortName}",
+                    color = colors.text,
+                    style = MaterialTheme.typography.headlineSmall
+                )
+                IconButton(onClick = onRefresh, modifier = Modifier.testTag("stats_refresh_button")) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Actualizar estadísticas", tint = colors.textMuted)
+                }
             }
         }
 
-        val tabs = listOf("Pichichi", "Asistentes", "Goles club")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(tabs.indices.toList()) { idx ->
-                val selected = idx == selectedTab
-                Surface(
-                    onClick = { selectedTab = idx },
-                    modifier = Modifier.testTag("stats_tab_$idx"),
-                    shape = CircleShape,
-                    color = if (selected) colors.activePillBg else colors.surface,
-                    border = if (selected) null else BorderStroke(1.dp, colors.line)
-                ) {
-                    Text(
-                        text = tabs[idx],
-                        color = if (selected) colors.activePillText else colors.text,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
-                    )
+        item(key = "stats_tabs") {
+            val tabs = listOf("Pichichi", "Asistentes", "Goles club")
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(tabs.indices.toList(), key = { it }) { idx ->
+                    val selected = idx == selectedTab
+                    Surface(
+                        onClick = { selectedTab = idx },
+                        modifier = Modifier.testTag("stats_tab_$idx"),
+                        shape = CircleShape,
+                        color = if (selected) colors.activePillBg else colors.surface,
+                        border = if (selected) null else BorderStroke(1.dp, colors.line)
+                    ) {
+                        Text(
+                            text = tabs[idx],
+                            color = if (selected) colors.activePillText else colors.text,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                        )
+                    }
                 }
             }
         }
 
         if (selectedTab < 2) {
             when (leadersState) {
-                is UiState.Loading -> LoadingCard()
-                is UiState.Error -> EmptyOrErrorCard(leadersState.message, onRetry = onRefresh)
+                is UiState.Loading -> {
+                    item(key = "leaders_loading") { LoadingCard() }
+                }
+                is UiState.Error -> {
+                    item(key = "leaders_error") { EmptyOrErrorCard(leadersState.message, onRetry = onRefresh) }
+                }
                 is UiState.Success -> {
                     val list = if (selectedTab == 0) leadersState.data.scorers else leadersState.data.assisters
                     if (list.isEmpty()) {
-                        EmptyOrErrorCard("Sin líderes publicados para esta competición.", onRetry = onRefresh)
+                        item(key = "leaders_empty") {
+                            EmptyOrErrorCard("Sin líderes publicados para esta competición.", onRetry = onRefresh)
+                        }
                     } else {
-                        list.forEachIndexed { index, leader ->
+                        itemsIndexed(list, key = { idx, leader -> "${selectedTab}_${leader.id}_$idx" }) { index, leader ->
                             Surface(
                                 onClick = { onPlayerClick(leader) },
                                 modifier = Modifier
@@ -170,69 +186,75 @@ fun StatsScreen(
             }
         } else {
             when (standingsState) {
-                is UiState.Loading -> LoadingCard()
-                is UiState.Error -> EmptyOrErrorCard(standingsState.message, onRetry = onRefresh)
+                is UiState.Loading -> {
+                    item(key = "club_goals_loading") { LoadingCard() }
+                }
+                is UiState.Error -> {
+                    item(key = "club_goals_error") { EmptyOrErrorCard(standingsState.message, onRetry = onRefresh) }
+                }
                 is UiState.Success -> {
-                    val topTeams = standingsState.data.rows.take(10)
-                    val maxGoals = (topTeams.maxOfOrNull { maxOf(it.gf, it.ga) } ?: 1).coerceAtLeast(1)
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = colors.surface,
-                        border = BorderStroke(1.dp, colors.line)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                    item(key = "club_goals_card") {
+                        val topTeams = standingsState.data.rows.take(10)
+                        val maxGoals = (topTeams.maxOfOrNull { maxOf(it.gf, it.ga) } ?: 1).coerceAtLeast(1)
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = colors.surface,
+                            border = BorderStroke(1.dp, colors.line)
                         ) {
-                            Text(
-                                text = "Balance Goles a Favor (GF) vs En Contra (GC)",
-                                color = colors.text,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            topTeams.forEach { row ->
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = row.shortName,
-                                            color = colors.text,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = "${row.gf} GF · ${row.ga} GC",
-                                            color = colors.textMuted,
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .weight((row.gf.toFloat() / maxGoals).coerceIn(0.05f, 1f))
-                                                .height(6.dp)
-                                                .clip(RoundedCornerShape(3.dp))
-                                                .background(colors.live)
-                                        )
-                                        Spacer(modifier = Modifier.weight((1f - row.gf.toFloat() / maxGoals).coerceAtLeast(0.001f)))
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .weight((row.ga.toFloat() / maxGoals).coerceIn(0.05f, 1f))
-                                                .height(6.dp)
-                                                .clip(RoundedCornerShape(3.dp))
-                                                .background(colors.danger)
-                                        )
-                                        Spacer(modifier = Modifier.weight((1f - row.ga.toFloat() / maxGoals).coerceAtLeast(0.001f)))
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "Balance Goles a Favor (GF) vs En Contra (GC)",
+                                    color = colors.text,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                topTeams.forEach { row ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = row.shortName,
+                                                color = colors.text,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Text(
+                                                text = "${row.gf} GF · ${row.ga} GC",
+                                                color = colors.textMuted,
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight((row.gf.toFloat() / maxGoals).coerceIn(0.05f, 1f))
+                                                    .height(6.dp)
+                                                    .clip(RoundedCornerShape(3.dp))
+                                                    .background(colors.live)
+                                            )
+                                            Spacer(modifier = Modifier.weight((1f - row.gf.toFloat() / maxGoals).coerceAtLeast(0.001f)))
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight((row.ga.toFloat() / maxGoals).coerceIn(0.05f, 1f))
+                                                    .height(6.dp)
+                                                    .clip(RoundedCornerShape(3.dp))
+                                                    .background(colors.danger)
+                                            )
+                                            Spacer(modifier = Modifier.weight((1f - row.ga.toFloat() / maxGoals).coerceAtLeast(0.001f)))
+                                        }
                                     }
                                 }
                             }
@@ -252,61 +274,72 @@ fun NewsScreen(
     newsLanguage: String,
     onSelectLanguage: (String) -> Unit,
     onRefresh: () -> Unit,
-    onToggleSave: (NewsArticle) -> Unit
+    onToggleSave: (NewsArticle) -> Unit,
+    bottomContentPadding: Dp = 96.dp
 ) {
     val colors = FgThemeTokens.colors
+    val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
 
-    Column(
+    LazyColumn(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .testTag("news_screen"),
+        contentPadding = PaddingValues(bottom = bottomContentPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Noticias · ${activeCompetition.shortName}",
-                color = colors.text,
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        item(key = "news_header") {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilterChip(
-                    selected = newsLanguage != "en",
-                    onClick = { onSelectLanguage("es") },
-                    modifier = Modifier.testTag("news_lang_es"),
-                    label = { Text("ES", fontWeight = FontWeight.Bold) }
+                Text(
+                    text = "Noticias · ${activeCompetition.shortName}",
+                    color = colors.text,
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                FilterChip(
-                    selected = newsLanguage == "en",
-                    onClick = { onSelectLanguage("en") },
-                    modifier = Modifier.testTag("news_lang_en"),
-                    label = { Text("EN", fontWeight = FontWeight.Bold) }
-                )
-                IconButton(onClick = onRefresh, modifier = Modifier.testTag("news_refresh_button")) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Actualizar noticias", tint = colors.textMuted)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = newsLanguage != "en",
+                        onClick = { onSelectLanguage("es") },
+                        modifier = Modifier.testTag("news_lang_es"),
+                        label = { Text("ES", fontWeight = FontWeight.Bold) }
+                    )
+                    FilterChip(
+                        selected = newsLanguage == "en",
+                        onClick = { onSelectLanguage("en") },
+                        modifier = Modifier.testTag("news_lang_en"),
+                        label = { Text("EN", fontWeight = FontWeight.Bold) }
+                    )
+                    IconButton(onClick = onRefresh, modifier = Modifier.testTag("news_refresh_button")) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Actualizar noticias", tint = colors.textMuted)
+                    }
                 }
             }
         }
 
         when (newsState) {
-            is UiState.Loading -> LoadingCard()
-            is UiState.Error -> EmptyOrErrorCard(newsState.message, onRetry = onRefresh)
+            is UiState.Loading -> {
+                item(key = "news_loading") { LoadingCard() }
+            }
+            is UiState.Error -> {
+                item(key = "news_error") { EmptyOrErrorCard(newsState.message, onRetry = onRefresh) }
+            }
             is UiState.Success -> {
                 val list = newsState.data
                 if (list.isEmpty()) {
-                    EmptyOrErrorCard("No hay noticias recientes disponibles.", onRetry = onRefresh)
+                    item(key = "news_empty") {
+                        EmptyOrErrorCard("No hay noticias recientes disponibles.", onRetry = onRefresh)
+                    }
                 } else {
-                    list.forEach { article ->
+                    items(list, key = { it.id }) { article ->
                         val isSaved = article.id in savedNewsIds ||
                             CloudSyncRepository.sanitizeId(article.id) in savedNewsIds
                         Surface(
@@ -323,10 +356,20 @@ fun NewsScreen(
                             border = BorderStroke(1.dp, colors.line)
                         ) {
                             Column {
-                                val safeImgUrl = HttpClientProvider.normalizeHttps(article.imageUrl)
+                                val safeImgUrl = remember(article.imageUrl) {
+                                    HttpClientProvider.normalizeHttps(article.imageUrl)
+                                }
                                 if (safeImgUrl.isNotBlank()) {
+                                    val bannerRequest = remember(safeImgUrl, context) {
+                                        ImageRequest.Builder(context)
+                                            .data(safeImgUrl)
+                                            .size(640, 340)
+                                            .bitmapConfig(Bitmap.Config.RGB_565)
+                                            .crossfade(false)
+                                            .build()
+                                    }
                                     AsyncImage(
-                                        model = safeImgUrl,
+                                        model = bannerRequest,
                                         contentDescription = article.title,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -352,7 +395,7 @@ fun NewsScreen(
                                             modifier = Modifier.size(36.dp).testTag("save_news_${article.id}")
                                         ) {
                                             Icon(
-                                                imageVector = if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                                imageVector = if (isSaved) FgIcons.Bookmark else FgIcons.BookmarkBorder,
                                                 contentDescription = "Guardar noticia",
                                                 tint = if (isSaved) colors.warn else colors.textMuted
                                             )
@@ -392,7 +435,8 @@ fun TransfersScreen(
     userRumours: List<TransferItem>,
     onRefresh: () -> Unit,
     onSubmitRumour: (title: String, desc: String, status: TransferStatus) -> Unit,
-    onDeleteRumour: (String) -> Unit
+    onDeleteRumour: (String) -> Unit,
+    bottomContentPadding: Dp = 96.dp
 ) {
     val colors = FgThemeTokens.colors
     val context = LocalContext.current
@@ -400,86 +444,92 @@ fun TransfersScreen(
     var filterStatus by remember { mutableStateOf<TransferStatus?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("transfers_screen"),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = colors.surface,
-            border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f))
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "TRANSFER ZONE",
-                        color = colors.accent,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        text = "Mercado de fichajes · ${activeCompetition.shortName}",
-                        color = colors.text,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                FilledTonalButton(
-                    onClick = { showAddDialog = true },
-                    modifier = Modifier.testTag("add_rumour_button"),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = colors.accent,
-                        contentColor = androidx.compose.ui.graphics.Color.White
-                    )
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Aportar")
-                }
-            }
-        }
-
-        // Filter chips
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item {
-                val selected = filterStatus == null
-                FilterChip(
-                    selected = selected,
-                    onClick = { filterStatus = null },
-                    label = { Text("Todos") }
-                )
-            }
-            items(TransferStatus.entries) { status ->
-                val selected = filterStatus == status
-                FilterChip(
-                    selected = selected,
-                    onClick = { filterStatus = if (selected) null else status },
-                    label = { Text(status.label) }
-                )
-            }
-        }
-
-        val combined = when (transfersState) {
+    val combined = remember(transfersState, userRumours, filterStatus) {
+        when (transfersState) {
             is UiState.Success -> userRumours + transfersState.data
             else -> userRumours
         }.filter { filterStatus == null || it.status == filterStatus }
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("transfers_screen"),
+        contentPadding = PaddingValues(bottom = bottomContentPadding),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item(key = "transfers_banner") {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "TRANSFER ZONE",
+                            color = colors.accent,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = "Mercado de fichajes · ${activeCompetition.shortName}",
+                            color = colors.text,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = { showAddDialog = true },
+                        modifier = Modifier.testTag("add_rumour_button"),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = colors.accent,
+                            contentColor = androidx.compose.ui.graphics.Color.White
+                        )
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Aportar")
+                    }
+                }
+            }
+        }
+
+        item(key = "transfers_filters") {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "all") {
+                    val selected = filterStatus == null
+                    FilterChip(
+                        selected = selected,
+                        onClick = { filterStatus = null },
+                        label = { Text("Todos") }
+                    )
+                }
+                items(TransferStatus.entries, key = { it.name }) { status ->
+                    val selected = filterStatus == status
+                    FilterChip(
+                        selected = selected,
+                        onClick = { filterStatus = if (selected) null else status },
+                        label = { Text(status.label) }
+                    )
+                }
+            }
+        }
 
         if (transfersState is UiState.Loading && combined.isEmpty()) {
-            LoadingCard()
+            item(key = "transfers_loading") { LoadingCard() }
         } else if (transfersState is UiState.Error && combined.isEmpty()) {
-            EmptyOrErrorCard(transfersState.message, onRetry = onRefresh)
+            item(key = "transfers_error") { EmptyOrErrorCard(transfersState.message, onRetry = onRefresh) }
         } else if (combined.isEmpty()) {
-            EmptyOrErrorCard("No hay movimientos para este filtro.", onRetry = onRefresh)
+            item(key = "transfers_empty") { EmptyOrErrorCard("No hay movimientos para este filtro.", onRetry = onRefresh) }
         } else {
-            combined.forEach { item ->
+            items(combined, key = { it.id }) { item ->
                 val badgeColor = when (item.status) {
                     TransferStatus.CONFIRMED -> colors.live
                     TransferStatus.RUMOUR -> colors.warn
@@ -529,14 +579,14 @@ fun TransfersScreen(
                                         onClick = { onDeleteRumour(item.id) },
                                         modifier = Modifier.size(32.dp)
                                     ) {
-                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Borrar", tint = colors.danger, modifier = Modifier.size(18.dp))
+                                        Icon(FgIcons.DeleteOutline, contentDescription = "Borrar", tint = colors.danger, modifier = Modifier.size(18.dp))
                                     }
                                 } else if (item.url.startsWith("http")) {
                                     IconButton(
                                         onClick = { runCatching { uriHandler.openUri(item.url) } },
                                         modifier = Modifier.size(32.dp)
                                     ) {
-                                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Abrir noticia", tint = colors.accent, modifier = Modifier.size(18.dp))
+                                        Icon(FgIcons.OpenInNew, contentDescription = "Abrir noticia", tint = colors.accent, modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }

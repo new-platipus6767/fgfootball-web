@@ -342,7 +342,7 @@ class FotMobRfefService(private val context: Context) {
         leagueId: String,
         fotmobId: Int,
         groupsExpected: List<Int>
-    ): RfefSeasonBundle? {
+    ): RfefSeasonBundle? = withContext(Dispatchers.Default) {
         val slug = if (leagueId == "rfef.2") "segunda-federacion" else "primera-federacion"
         val prefix = if (leagueId == "rfef.2") "rfef2" else "rfef"
         val headers = mapOf(
@@ -420,7 +420,7 @@ class FotMobRfefService(private val context: Context) {
             }
         }
 
-        if (allMatches.isEmpty()) return null
+        if (allMatches.isEmpty()) return@withContext null
 
         val comp = Competitions.get(leagueId)
         val events = allMatches.mapNotNull { m ->
@@ -512,12 +512,12 @@ class FotMobRfefService(private val context: Context) {
             )
         }.sortedBy { it.epochMs }
 
-        if (events.isEmpty()) return null
+        if (events.isEmpty()) return@withContext null
         val tables = groupsExpected.associateWith { grp ->
             officialTables[grp]?.takeIf { it.isNotEmpty() }
                 ?: computeTableFromEvents(events, grp, isRfef2 = leagueId == "rfef.2", prefix = prefix)
         }
-        return RfefSeasonBundle(
+        RfefSeasonBundle(
             leagueId = leagueId,
             events = events,
             tablesByGroup = tables,
@@ -784,22 +784,22 @@ class FotMobRfefService(private val context: Context) {
         }
     }
 
-    suspend fun loadRfefPlayerProfile(playerId: String, nameHint: String): PlayerProfile? {
+    suspend fun loadRfefPlayerProfile(playerId: String, nameHint: String): PlayerProfile? = withContext(Dispatchers.Default) {
         val cleanId = playerId.filter { it.isDigit() }
-        if (cleanId.isBlank()) return null
+        if (cleanId.isBlank()) return@withContext null
         val headers = mapOf(
             "Referer" to "https://www.fotmob.com/",
             "Origin" to "https://www.fotmob.com"
         )
         val json = runCatching {
             HttpClientProvider.fetchJson("$FOTMOB/api/playerData?id=$cleanId", headers)
-        }.getOrNull() ?: return null
-        return parseFotMobPlayer(cleanId, nameHint, json)
+        }.getOrNull() ?: return@withContext null
+        parseFotMobPlayer(cleanId, nameHint, json)
     }
 
-    suspend fun searchPlayerCareerByName(name: String, teamHint: String = ""): List<PlayerCareerGroup> {
+    suspend fun searchPlayerCareerByName(name: String, teamHint: String = ""): List<PlayerCareerGroup> = withContext(Dispatchers.Default) {
         val clean = name.trim()
-        if (clean.length < 2) return emptyList()
+        if (clean.length < 2) return@withContext emptyList()
         val encoded = URLEncoder.encode(clean, "UTF-8")
         val headers = mapOf(
             "Referer" to "https://www.fotmob.com/",
@@ -807,9 +807,9 @@ class FotMobRfefService(private val context: Context) {
         )
         val suggest = runCatching {
             HttpClientProvider.fetchText("$FOTMOB/api/search/suggest?term=$encoded&lang=es", headers)
-        }.getOrNull() ?: return emptyList()
+        }.getOrNull() ?: return@withContext emptyList()
 
-        val rootArr = runCatching { JSONArray(suggest) }.getOrNull() ?: return emptyList()
+        val rootArr = runCatching { JSONArray(suggest) }.getOrNull() ?: return@withContext emptyList()
         var candidateId = ""
         outer@ for (i in 0 until rootArr.length()) {
             val section = rootArr.optJSONObject(i) ?: continue
@@ -825,11 +825,11 @@ class FotMobRfefService(private val context: Context) {
                 }
             }
         }
-        if (candidateId.isBlank()) return emptyList()
+        if (candidateId.isBlank()) return@withContext emptyList()
         val pJson = runCatching {
             HttpClientProvider.fetchJson("$FOTMOB/api/playerData?id=$candidateId", headers)
-        }.getOrNull() ?: return emptyList()
-        return parseCareerGroups(pJson)
+        }.getOrNull() ?: return@withContext emptyList()
+        parseCareerGroups(pJson)
     }
 
     suspend fun loadTeamSquadFromFotMob(teamId: String): List<SquadPlayer> = withContext(Dispatchers.IO) {
@@ -1221,15 +1221,23 @@ class FotMobRfefService(private val context: Context) {
         return groups
     }
 
+    private val hourFmt = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue(): SimpleDateFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+    }
+
+    private val isoUtcFmt = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue(): SimpleDateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+    }
+
     private fun formatHourOnly(epochMs: Long): String {
         if (epochMs <= 0L) return ""
-        return SimpleDateFormat("HH:mm", Locale.getDefault()).format(epochMs)
+        return hourFmt.get()!!.format(epochMs)
     }
 
     private fun formatIso(epochMs: Long): String {
-        val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
-        sdf.timeZone = TimeZone.getTimeZone("UTC")
-        return sdf.format(epochMs)
+        return isoUtcFmt.get()!!.format(epochMs)
     }
 
     private fun nowIso(): String = formatIso(System.currentTimeMillis())

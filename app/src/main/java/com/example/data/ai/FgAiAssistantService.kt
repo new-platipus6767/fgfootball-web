@@ -20,14 +20,15 @@ import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.text.Normalizer
 import java.text.SimpleDateFormat
@@ -86,6 +87,23 @@ class FgAiAssistantService(
         const val TAG = "FgAiAssistant"
         const val PRIMARY_TIMEOUT_MS = 25_000L
         const val FALLBACK_TIMEOUT_MS = 35_000L
+
+        private val madridTz = TimeZone.getTimeZone("Europe/Madrid")
+        private val esLocale = Locale("es", "ES")
+
+        private val nowEsFmt = object : ThreadLocal<SimpleDateFormat>() {
+            override fun initialValue(): SimpleDateFormat =
+                SimpleDateFormat("EEEE d 'de' MMMM 'de' yyyy, HH:mm", esLocale).apply {
+                    timeZone = madridTz
+                }
+        }
+
+        private val eventEsFmt = object : ThreadLocal<SimpleDateFormat>() {
+            override fun initialValue(): SimpleDateFormat =
+                SimpleDateFormat("EEE dd/MM/yyyy HH:mm", esLocale).apply {
+                    timeZone = madridTz
+                }
+        }
 
         val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
         val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -327,10 +345,7 @@ class FgAiAssistantService(
             )
         )
 
-        val nowFormat = SimpleDateFormat("EEEE d 'de' MMMM 'de' yyyy, HH:mm", Locale("es", "ES")).apply {
-            timeZone = TimeZone.getTimeZone("Europe/Madrid")
-        }
-        val nowStr = nowFormat.format(Date())
+        val nowStr = nowEsFmt.get()!!.format(Date())
 
         val userPromptWithContext = buildString {
             appendLine("Fecha y hora actual (España): $nowStr")
@@ -408,7 +423,7 @@ class FgAiAssistantService(
         query: String,
         activeLeagueId: String,
         teamCatalog: List<TeamCatalogEntry>
-    ): GroundedFootballContext = coroutineScope {
+    ): GroundedFootballContext = withContext(Dispatchers.Default) {
         val normQuery = normalize(query)
         val aliasMatches = mutableListOf<String>()
         for ((alias, canonical) in CLUB_NICKNAMES) {
@@ -535,9 +550,7 @@ class FgAiAssistantService(
         val matchedMatches = mutableListOf<MatchEvent>()
         val contextSb = StringBuilder()
 
-        val dateFmt = SimpleDateFormat("EEE dd/MM/yyyy HH:mm", Locale("es", "ES")).apply {
-            timeZone = TimeZone.getTimeZone("Europe/Madrid")
-        }
+        val dateFmt = eventEsFmt.get()!!
 
         fun formatEventLine(ev: MatchEvent): String {
             val dt = if (ev.epochMs > 0L) dateFmt.format(Date(ev.epochMs)) else ev.statusDetail

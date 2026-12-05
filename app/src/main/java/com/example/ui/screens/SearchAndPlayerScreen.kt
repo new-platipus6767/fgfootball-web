@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,6 +30,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.data.model.*
 import com.example.data.remote.EspnService
@@ -46,7 +50,6 @@ import com.example.data.remote.HttpClientProvider
 import com.example.ui.components.*
 import com.example.ui.theme.BarlowCondensedFontFamily
 import com.example.ui.theme.FgThemeTokens
-import kotlinx.coroutines.delay
 
 @Composable
 fun SearchScreen(
@@ -56,260 +59,287 @@ fun SearchScreen(
     onQueryChange: (String) -> Unit,
     onAskAi: (String) -> Unit,
     onPlayerClick: (PlayerSearchResult) -> Unit,
-    onTeamClick: (TeamCatalogEntry) -> Unit
+    onTeamClick: (TeamCatalogEntry) -> Unit,
+    bottomContentPadding: Dp = 96.dp
 ) {
     val colors = FgThemeTokens.colors
-    val suggestions = listOf(
-        "Lamine Yamal", "Kylian Mbappé", "Vinícius Júnior", "Jude Bellingham",
-        "Pedri", "Real Madrid", "Barcelona", "Real Valladolid"
-    )
-    val aiSuggestions = listOf(
-        "¿Cuándo juega el Pucela?",
-        "¿Cuándo juega el Real Madrid?",
-        "¿Cómo va la clasificación de LaLiga?",
-        "¿Cómo sigo a un equipo?"
-    )
+    val suggestions = remember {
+        listOf(
+            "Lamine Yamal", "Kylian Mbappé", "Vinícius Júnior", "Jude Bellingham",
+            "Pedri", "Real Madrid", "Barcelona", "Real Valladolid"
+        )
+    }
+    val aiSuggestions = remember {
+        listOf(
+            "¿Cuándo juega el Pucela?",
+            "¿Cuándo juega el Real Madrid?",
+            "¿Cómo va la clasificación de LaLiga?",
+            "¿Cómo sigo a un equipo?"
+        )
+    }
 
-    Column(
+    LazyColumn(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .testTag("search_screen"),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(bottom = bottomContentPadding),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            text = "Buscar futbolistas, clubes o preguntar a la IA",
-            color = colors.text,
-            style = MaterialTheme.typography.headlineSmall
-        )
-        Text(
-            text = "Busca jugadores, clubes y selecciones o escribe una pregunta natural (ej. «¿cuándo jugará el Valladolid o el Pucela?») para abrir el Menú de IA.",
-            color = colors.textMuted,
-            style = MaterialTheme.typography.bodySmall
-        )
-
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            placeholder = {
+        item(key = "search_header") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    stringResource(id = R.string.search_player_or_team_hint),
-                    color = colors.textFaint,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    text = "Buscar futbolistas, clubes o preguntar a la IA",
+                    color = colors.text,
+                    style = MaterialTheme.typography.headlineSmall
                 )
-            },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.accent) },
-            trailingIcon = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (query.trim().length >= 2) {
-                        IconButton(
-                            onClick = { onAskAi(query.trim()) },
-                            modifier = Modifier.testTag("search_ask_ai_icon_button")
-                        ) {
-                            FgAiLogo(
-                                size = 24.dp,
-                                selected = true
-                            )
-                        }
-                    }
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }) {
-                            Icon(Icons.Rounded.Close, contentDescription = stringResource(id = R.string.cd_close), tint = colors.textMuted)
-                        }
-                    }
-                }
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(
-                onSearch = {
-                    val clean = query.trim()
-                    if (clean.length >= 2) {
-                        onAskAi(clean)
-                    }
-                }
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("global_search_input"),
-            shape = RoundedCornerShape(16.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = colors.accent,
-                unfocusedBorderColor = colors.lineStrong,
-                focusedTextColor = colors.text,
-                unfocusedTextColor = colors.text,
-                focusedContainerColor = colors.surface,
-                unfocusedContainerColor = colors.surface
-            )
-        )
+                Text(
+                    text = "Busca jugadores, clubes y selecciones o escribe una pregunta natural (ej. «¿cuándo jugará el Valladolid o el Pucela?») para abrir el Menú de IA.",
+                    color = colors.textMuted,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
 
-        if (query.trim().length >= 2) {
-            Surface(
-                onClick = { onAskAi(query.trim()) },
+        item(key = "search_field") {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = {
+                    Text(
+                        stringResource(id = R.string.search_player_or_team_hint),
+                        color = colors.textFaint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.accent) },
+                trailingIcon = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (query.trim().length >= 2) {
+                            IconButton(
+                                onClick = { onAskAi(query.trim()) },
+                                modifier = Modifier.testTag("search_ask_ai_icon_button")
+                            ) {
+                                FgAiLogo(
+                                    size = 24.dp,
+                                    selected = true
+                                )
+                            }
+                        }
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { onQueryChange("") }) {
+                                Icon(Icons.Rounded.Close, contentDescription = stringResource(id = R.string.cd_close), tint = colors.textMuted)
+                            }
+                        }
+                    }
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = {
+                        val clean = query.trim()
+                        if (clean.length >= 2) {
+                            onAskAi(clean)
+                        }
+                    }
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .testTag("search_open_ai_menu_card"),
+                    .testTag("global_search_input"),
                 shape = RoundedCornerShape(16.dp),
-                color = colors.accent.copy(alpha = 0.13f),
-                border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f))
-            ) {
-                Row(
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = colors.accent,
+                    unfocusedBorderColor = colors.lineStrong,
+                    focusedTextColor = colors.text,
+                    unfocusedTextColor = colors.text,
+                    focusedContainerColor = colors.surface,
+                    unfocusedContainerColor = colors.surface
+                )
+            )
+        }
+
+        if (query.trim().length >= 2) {
+            item(key = "search_ai_banner") {
+                Surface(
+                    onClick = { onAskAi(query.trim()) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .heightIn(min = 52.dp)
+                        .testTag("search_open_ai_menu_card"),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.accent.copy(alpha = 0.13f),
+                    border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f))
                 ) {
-                    FgAiLogo(
-                        size = 32.dp,
-                        selected = true
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${stringResource(id = R.string.ai_menu_title)} · ${stringResource(id = R.string.ai_ask_cta)}",
-                            color = colors.accent,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FgAiLogo(
+                            size = 32.dp,
+                            selected = true
                         )
-                        Text(
-                            text = "Consultar con datos en directo sobre «${query.trim()}»",
-                            color = colors.text,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${stringResource(id = R.string.ai_menu_title)} · ${stringResource(id = R.string.ai_ask_cta)}",
+                                color = colors.accent,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Consultar con datos en directo sobre «${query.trim()}»",
+                                color = colors.text,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = FgIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = colors.accent
                         )
                     }
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = colors.accent
-                    )
                 }
             }
         }
 
         if (query.trim().length < 2) {
-            Text(
-                text = "Preguntar al Menú de IA",
-                color = colors.accent,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(aiSuggestions) { prompt ->
-                    Surface(
-                        onClick = { onAskAi(prompt) },
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("quick_ai_prompt_${prompt.take(16)}"),
-                        shape = RoundedCornerShape(14.dp),
-                        color = colors.accent.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.4f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+            item(key = "search_ai_prompts_hdr") {
+                Text(
+                    text = "Preguntar al Menú de IA",
+                    color = colors.accent,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            item(key = "search_ai_prompts_row") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(aiSuggestions, key = { it }) { prompt ->
+                        Surface(
+                            onClick = { onAskAi(prompt) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("quick_ai_prompt_${prompt.take(16)}"),
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.accent.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.4f))
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = colors.accent,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = prompt,
-                                color = colors.text,
-                                style = MaterialTheme.typography.labelMedium
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = FgIcons.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = prompt,
+                                    color = colors.text,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            Text(
-                text = "Búsquedas rápidas",
-                color = colors.textMuted,
-                style = MaterialTheme.typography.titleSmall
-            )
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(suggestions) { term ->
-                    Surface(
-                        onClick = { onQueryChange(term) },
-                        modifier = Modifier.testTag("quick_search_$term"),
-                        shape = CircleShape,
-                        color = colors.surface,
-                        border = BorderStroke(1.dp, colors.line)
-                    ) {
-                        Text(
-                            text = term,
-                            color = colors.text,
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
-                        )
+            item(key = "search_quick_hdr") {
+                Text(
+                    text = "Búsquedas rápidas",
+                    color = colors.textMuted,
+                    style = MaterialTheme.typography.titleSmall
+                )
+            }
+            item(key = "search_quick_row") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(suggestions, key = { it }) { term ->
+                        Surface(
+                            onClick = { onQueryChange(term) },
+                            modifier = Modifier.testTag("quick_search_$term"),
+                            shape = CircleShape,
+                            color = colors.surface,
+                            border = BorderStroke(1.dp, colors.line)
+                        ) {
+                            Text(
+                                text = term,
+                                color = colors.text,
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                            )
+                        }
                     }
                 }
             }
         } else {
-            // Players Section
-            Text(
-                text = "Futbolistas (Ficha de Jugador)",
-                color = colors.accent,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
+            item(key = "players_hdr") {
+                Text(
+                    text = "Futbolistas (Ficha de Jugador)",
+                    color = colors.accent,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
             when (playerSearchState) {
-                is UiState.Loading -> LoadingCard("Buscando en ESPN y FotMob…")
-                is UiState.Error -> EmptyOrErrorCard(playerSearchState.message)
+                is UiState.Loading -> {
+                    item(key = "players_loading") { LoadingCard("Buscando en ESPN y FotMob…") }
+                }
+                is UiState.Error -> {
+                    item(key = "players_error") { EmptyOrErrorCard(playerSearchState.message) }
+                }
                 is UiState.Success -> {
                     val players = playerSearchState.data
                     if (players.isEmpty()) {
-                        EmptyOrErrorCard("No se encontraron futbolistas con \"$query\".")
+                        item(key = "players_empty") {
+                            EmptyOrErrorCard("No se encontraron futbolistas con \"$query\".")
+                        }
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            players.forEach { player ->
-                                Surface(
-                                    onClick = { onPlayerClick(player) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("player_result_${player.id}"),
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = colors.surface,
-                                    border = BorderStroke(1.dp, colors.line)
+                        items(players, key = { "p_${it.id}_${it.defaultLeague}" }) { player ->
+                            Surface(
+                                onClick = { onPlayerClick(player) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("player_result_${player.id}"),
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.surface,
+                                border = BorderStroke(1.dp, colors.line)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        PlayerAvatar(
-                                            url = player.photoUrl,
-                                            name = player.name,
-                                            size = 42.dp,
-                                            fallbackUrls = listOf(player.fallbackPhotoUrl)
+                                    PlayerAvatar(
+                                        url = player.photoUrl,
+                                        name = player.name,
+                                        size = 42.dp,
+                                        fallbackUrls = listOf(player.fallbackPhotoUrl)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = player.name,
+                                            color = colors.text,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
                                         )
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
+                                        if (player.detail.isNotBlank()) {
                                             Text(
-                                                text = player.name,
-                                                color = colors.text,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold
+                                                text = player.detail,
+                                                color = colors.textMuted,
+                                                style = MaterialTheme.typography.bodySmall
                                             )
-                                            if (player.detail.isNotBlank()) {
-                                                Text(
-                                                    text = player.detail,
-                                                    color = colors.textMuted,
-                                                    style = MaterialTheme.typography.bodySmall
-                                                )
-                                            }
                                         }
-                                        Icon(
-                                            imageVector = Icons.Rounded.ChevronRight,
-                                            contentDescription = "Abrir ficha",
-                                            tint = colors.accent
-                                        )
                                     }
+                                    Icon(
+                                        imageVector = FgIcons.ChevronRight,
+                                        contentDescription = "Abrir ficha",
+                                        tint = colors.accent
+                                    )
                                 }
                             }
                         }
@@ -317,55 +347,54 @@ fun SearchScreen(
                 }
             }
 
-            // Matching Clubs & National Teams Section
             if (matchingTeams.isNotEmpty()) {
-                Text(
-                    text = "Clubes y Selecciones (${matchingTeams.size})",
-                    color = colors.text,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    matchingTeams.forEach { team ->
-                        Surface(
-                            onClick = { onTeamClick(team) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("team_result_${team.id}"),
-                            shape = RoundedCornerShape(14.dp),
-                            color = colors.surface,
-                            border = BorderStroke(1.dp, colors.line)
+                item(key = "teams_hdr") {
+                    Text(
+                        text = "Clubes y Selecciones (${matchingTeams.size})",
+                        color = colors.text,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                items(matchingTeams, key = { "t_${it.leagueId}_${it.id}" }) { team ->
+                    Surface(
+                        onClick = { onTeamClick(team) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("team_result_${team.id}"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.surface,
+                        border = BorderStroke(1.dp, colors.line)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                TeamCrest(url = team.logo, name = team.name, size = 32.dp)
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = team.name,
-                                        color = colors.text,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    val sub = if (team.isYouth || team.leagueId == "rfef.youth") {
-                                        "Fútbol Base RFCyLF · ${team.city.ifBlank { "Castilla y León" }}"
-                                    } else {
-                                        Competitions.get(team.leagueId).name
-                                    }
-                                    Text(
-                                        text = sub,
-                                        color = colors.textMuted,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
+                            TeamCrest(url = team.logo, name = team.name, size = 32.dp)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = team.name,
+                                    color = colors.text,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                val sub = if (team.isYouth || team.leagueId == "rfef.youth") {
+                                    "Fútbol Base RFCyLF · ${team.city.ifBlank { "Castilla y León" }}"
+                                } else {
+                                    Competitions.get(team.leagueId).name
                                 }
-                                Icon(
-                                    imageVector = Icons.Rounded.ChevronRight,
-                                    contentDescription = "Ver club",
-                                    tint = colors.textMuted
+                                Text(
+                                    text = sub,
+                                    color = colors.textMuted,
+                                    style = MaterialTheme.typography.labelSmall
                                 )
                             }
+                            Icon(
+                                imageVector = FgIcons.ChevronRight,
+                                contentDescription = "Ver club",
+                                tint = colors.textMuted
+                            )
                         }
                     }
                 }
@@ -378,10 +407,12 @@ fun SearchScreen(
 fun PlayerAvatar(
     url: String,
     name: String,
-    size: androidx.compose.ui.unit.Dp,
+    size: Dp,
     fallbackUrls: List<String> = emptyList()
 ) {
     val colors = FgThemeTokens.colors
+    val context = LocalContext.current
+    val px = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(32) }
     val candidates = remember(url, fallbackUrls) {
         (listOf(url) + fallbackUrls)
             .map { HttpClientProvider.normalizeHttps(it) }
@@ -391,16 +422,6 @@ fun PlayerAvatar(
     var candidateIdx by remember(candidates) { mutableIntStateOf(0) }
     var loadFailed by remember(candidates) { mutableStateOf(false) }
     var loadSuccess by remember(candidates) { mutableStateOf(false) }
-    var retryCount by remember(candidates) { mutableIntStateOf(0) }
-
-    LaunchedEffect(candidates, loadFailed, retryCount) {
-        if (candidates.isNotEmpty() && loadFailed && retryCount < 1) {
-            delay(1500L)
-            candidateIdx = 0
-            loadFailed = false
-            retryCount += 1
-        }
-    }
 
     val activeUrl = candidates.getOrNull(candidateIdx).orEmpty()
     val initials = remember(name) {
@@ -413,15 +434,15 @@ fun PlayerAvatar(
     }
     val tintBrush = remember(name, colors.accent, colors.surface3) {
         val palette = listOf(
-            androidx.compose.ui.graphics.Color(0xFFE63946),
-            androidx.compose.ui.graphics.Color(0xFF1D4ED8),
-            androidx.compose.ui.graphics.Color(0xFF047857),
-            androidx.compose.ui.graphics.Color(0xFFD97706),
-            androidx.compose.ui.graphics.Color(0xFF6D28D9),
-            androidx.compose.ui.graphics.Color(0xFF0284C7)
+            Color(0xFFE63946),
+            Color(0xFF1D4ED8),
+            Color(0xFF047857),
+            Color(0xFFD97706),
+            Color(0xFF6D28D9),
+            Color(0xFF0284C7)
         )
         val picked = palette[kotlin.math.abs(name.hashCode()) % palette.size]
-        androidx.compose.ui.graphics.Brush.linearGradient(
+        Brush.linearGradient(
             listOf(picked.copy(alpha = 0.9f), colors.surface3)
         )
     }
@@ -436,15 +457,23 @@ fun PlayerAvatar(
         if (activeUrl.isBlank() || loadFailed || !loadSuccess) {
             Text(
                 text = initials,
-                color = androidx.compose.ui.graphics.Color.White,
+                color = Color.White,
                 fontFamily = BarlowCondensedFontFamily,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = (size.value * 0.36f).coerceIn(11f, 26f).sp
             )
         }
         if (activeUrl.isNotBlank() && !loadFailed) {
+            val request = remember(activeUrl, px, context) {
+                ImageRequest.Builder(context)
+                    .data(activeUrl)
+                    .size(px)
+                    .bitmapConfig(Bitmap.Config.RGB_565)
+                    .crossfade(false)
+                    .build()
+            }
             AsyncImage(
-                model = "$activeUrl${if (retryCount > 0) "?r=$retryCount" else ""}",
+                model = request,
                 contentDescription = stringResource(id = R.string.cd_player_photo) + ": $name",
                 modifier = Modifier
                     .fillMaxSize()
@@ -524,7 +553,7 @@ fun PlayerProfileDialog(
                             modifier = Modifier.testTag("player_favorite_button")
                         ) {
                             Icon(
-                                imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                                imageVector = if (isFavorite) Icons.Rounded.Star else FgIcons.StarOutline,
                                 contentDescription = stringResource(id = R.string.cd_favorite),
                                 tint = if (isFavorite) colors.warn else colors.textMuted
                             )
@@ -1319,7 +1348,7 @@ private fun LiquidGlassPlayedTeamsDialog(
                                     }
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Icon(
-                                        imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.ChevronRight,
+                                        imageVector = if (selected) Icons.Rounded.CheckCircle else FgIcons.ChevronRight,
                                         contentDescription = null,
                                         tint = if (selected) colors.accent else colors.textMuted,
                                         modifier = Modifier.size(20.dp)

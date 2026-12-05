@@ -8,6 +8,7 @@ import com.example.data.model.*
 import com.example.data.remote.CloudSyncRepository
 import com.example.data.remote.RfefSeasonBundle
 import com.example.data.repository.FootballRepository
+import com.example.ui.components.AvatarImageHelper
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -50,13 +51,31 @@ class MainViewModel(
         flowOf(null)
     }
 
+    private companion object {
+        private val ymdFmt = object : ThreadLocal<SimpleDateFormat>() {
+            override fun initialValue(): SimpleDateFormat = SimpleDateFormat("yyyyMMdd", Locale.US)
+        }
+        private val isoUtcFmt = object : ThreadLocal<SimpleDateFormat>() {
+            override fun initialValue(): SimpleDateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+        }
+    }
+
+    private val isForegroundActive = MutableStateFlow(true)
+
+    fun setForegroundActive(active: Boolean) {
+        isForegroundActive.value = active
+    }
+
     val settings: StateFlow<AppSettings> = combine(
         repository.prefs.settings,
         cloudSettings
     ) { local, remote ->
         remote?.copy(
             newsLanguage = local.newsLanguage,
-            themeColor = local.themeColor
+            themeColor = local.themeColor,
+            avatarUri = remote.avatarUri.ifBlank { local.avatarUri }
         ) ?: local
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), AppSettings())
 
@@ -146,7 +165,7 @@ class MainViewModel(
     val homeIsFallback: StateFlow<Boolean> = _homeIsFallback.asStateFlow()
 
     // Results
-    private val todayYmd = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+    private val todayYmd = ymdFmt.get()!!.format(Date())
     private val _resultsDateYmd = MutableStateFlow(todayYmd)
     val resultsDateYmd: StateFlow<String> = _resultsDateYmd.asStateFlow()
 
@@ -293,15 +312,27 @@ class MainViewModel(
 
     private fun refreshActiveStandings(leagueId: String) {
         when (leagueId) {
-            "esp.1" -> {
-                refreshStandings()
-                refreshHypermotionStandings()
-                refreshRfef1()
-                refreshRfef2()
-            }
             "rfef.1" -> refreshRfef1()
             "rfef.2" -> refreshRfef2()
             else -> refreshStandings()
+        }
+    }
+
+    fun ensureHypermotionLoaded() {
+        if (_hypermotionStandingsState.value !is UiState.Success) {
+            refreshHypermotionStandings()
+        }
+    }
+
+    fun ensureRfef1Loaded() {
+        if (_rfef1BundleState.value !is UiState.Success) {
+            refreshRfef1()
+        }
+    }
+
+    fun ensureRfef2Loaded() {
+        if (_rfef2BundleState.value !is UiState.Success) {
+            refreshRfef2()
         }
     }
 
@@ -586,10 +617,7 @@ class MainViewModel(
 
     fun submitRumour(title: String, description: String, status: TransferStatus) {
         if (title.isBlank()) return
-        val sdf = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }
-        val iso = sdf.format(Date())
+        val iso = isoUtcFmt.get()!!.format(Date())
         viewModelScope.launch {
             repository.addRumour(title, description, status)
             if (canSyncCloud) {
@@ -629,7 +657,11 @@ class MainViewModel(
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch {
         repository.prefs.setThemeMode(mode)
         if (canSyncCloud) {
-            cloudSync.updateProfileFields(currentUserId, mapOf("themeMode" to mode.name))
+            cloudSync.updateProfileFields(
+                userId = currentUserId,
+                updates = mapOf("themeMode" to mode.name),
+                fallbackSettings = settings.value.copy(themeMode = mode)
+            )
         }
     }
 
@@ -640,14 +672,22 @@ class MainViewModel(
     fun setDefaultLeague(leagueId: String) = viewModelScope.launch {
         repository.prefs.setDefaultLeague(leagueId)
         if (canSyncCloud) {
-            cloudSync.updateProfileFields(currentUserId, mapOf("defaultLeagueId" to leagueId.take(40)))
+            cloudSync.updateProfileFields(
+                userId = currentUserId,
+                updates = mapOf("defaultLeagueId" to leagueId.take(40)),
+                fallbackSettings = settings.value.copy(defaultLeagueId = leagueId)
+            )
         }
     }
 
     fun setAlertScope(scope: AlertScope) = viewModelScope.launch {
         repository.prefs.setAlertScope(scope)
         if (canSyncCloud) {
-            cloudSync.updateProfileFields(currentUserId, mapOf("alertScope" to scope.name))
+            cloudSync.updateProfileFields(
+                userId = currentUserId,
+                updates = mapOf("alertScope" to scope.name),
+                fallbackSettings = settings.value.copy(alertScope = scope)
+            )
         }
     }
 
@@ -668,16 +708,23 @@ class MainViewModel(
             val rawHandle = handle.trim().ifEmpty { "@fgfootball" }
             val cleanHandle = (if (rawHandle.startsWith("@")) rawHandle else "@$rawHandle").take(40)
             cloudSync.updateProfileFields(
-                currentUserId,
-                mapOf("displayName" to cleanName, "handle" to cleanHandle)
+                userId = currentUserId,
+                updates = mapOf("displayName" to cleanName, "handle" to cleanHandle),
+                fallbackSettings = settings.value.copy(userName = cleanName, userHandle = cleanHandle)
             )
         }
     }
 
     fun setAvatarUri(uri: String) = viewModelScope.launch {
-        repository.prefs.setAvatarUri(uri)
+        val processed = AvatarImageHelper.processPickedAvatarUri(repository.context, uri)
+        if (processed.isBlank()) return@launch
+        repository.prefs.setAvatarUri(processed)
         if (canSyncCloud) {
-            cloudSync.updateProfileFields(currentUserId, mapOf("avatarUri" to uri.take(600)))
+            cloudSync.updateProfileFields(
+                userId = currentUserId,
+                updates = mapOf("avatarUri" to processed),
+                fallbackSettings = settings.value.copy(avatarUri = processed)
+            )
         }
     }
 
@@ -688,6 +735,7 @@ class MainViewModel(
         viewModelScope.launch {
             while (true) {
                 delay(45_000L)
+                if (!isForegroundActive.value) continue
                 val currentSettings = settings.value
                 if (currentSettings.alertScope == AlertScope.OFF) continue
                 val lg = _activeLeagueId.value
