@@ -19,6 +19,7 @@ window.FF = window.FF || {};
     userEmail: '',
     settings: {
       themeMode: 'DARK',
+      themeColor: 'CORAL_RED',
       defaultLeagueId: 'esp.1',
       alertScope: 'FAVORITES',
       userName: 'Aficionado',
@@ -425,6 +426,15 @@ window.FF = window.FF || {};
     playerSearchState: { status: 'success', data: [], error: '' },
     liveTeamResults: [],
 
+    // Search AI Menu & dedicated IA Tab
+    searchAiOpen: false,
+    searchAiQuery: '',
+    searchAiState: null,
+    aiChatMessages: [],
+    aiChatLoading: false,
+    aiTabInput: '',
+    aiMatchPool: [],
+
     // Fútbol Base (RFCyLF)
     youthQuery: '',
     youthCategory: 'ALL',
@@ -458,10 +468,23 @@ window.FF = window.FF || {};
     listeners.forEach((fn) => fn());
   }
 
+  function hexToRgba(hex, alpha) {
+    const clean = String(hex || '#FF4D2E').replace('#', '');
+    const n = parseInt(clean.length === 3 ? clean.replace(/(.)/g, '$1$1') : clean, 16);
+    if (Number.isNaN(n)) return `rgba(255, 77, 46, ${alpha})`;
+    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+  }
+
   function applyTheme() {
     const mode = persisted.settings.themeMode;
     const isDark = mode === 'DARK' || (mode === 'SYSTEM' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+    const palette = (FF.ThemeColor || []).find((c) => c.id === persisted.settings.themeColor) || (FF.ThemeColor || [])[0];
+    const accentHex = palette ? (isDark ? palette.darkHex : palette.lightHex) : (isDark ? '#FF4D2E' : '#E63B1C');
+    document.documentElement.style.setProperty('--accent', accentHex);
+    document.documentElement.style.setProperty('--accent-soft', hexToRgba(accentHex, isDark ? 0.16 : 0.13));
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', isDark ? '#080C17' : '#F4F1EA');
   }
 
   let nationalCatalogLoaded = false;
@@ -1588,6 +1611,12 @@ window.FF = window.FF || {};
       notify();
       syncAction((uid, c) => c.updateProfileFields(uid, { themeMode: mode }));
     },
+    setThemeColor(colorId) {
+      const valid = (FF.ThemeColor || []).some((c) => c.id === colorId) ? colorId : 'CORAL_RED';
+      persisted.settings.themeColor = valid;
+      savePersisted();
+      notify();
+    },
     setDefaultLeague(leagueId) {
       persisted.settings.defaultLeagueId = leagueId;
       savePersisted();
@@ -1628,6 +1657,107 @@ window.FF = window.FF || {};
     clearAlerts() {
       persisted.alertLogs = [];
       savePersisted();
+      notify();
+    },
+
+    // AI Assistant (Search AI Menu & Dedicated IA Tab)
+    async askInSearchAiMenu(query) {
+      const clean = String(query || '').trim();
+      if (!clean) return;
+      ensureNationalCatalogLoaded();
+      state.searchAiQuery = clean;
+      state.searchAiOpen = true;
+      state.searchAiState = { status: 'loading', statusNote: 'Consultando datos en directo de FGFootBall…' };
+      notify();
+      try {
+        const res = await FF.AiAssistant.ask(clean, [], state.activeLeagueId, state.teamCatalog);
+        if (state.searchAiQuery !== clean) return;
+        if (res.error) {
+          state.searchAiState = { status: 'error', error: res.error };
+        } else {
+          const pool = new Map((state.aiMatchPool || []).map((m) => [m.id, m]));
+          (res.matchedMatches || []).forEach((m) => pool.set(m.id, m));
+          state.aiMatchPool = [...pool.values()];
+          state.searchAiState = { status: 'success', ...res };
+        }
+      } catch (err) {
+        if (state.searchAiQuery !== clean) return;
+        state.searchAiState = { status: 'error', error: err?.message || 'No se pudo consultar al asistente IA.' };
+      }
+      notify();
+    },
+    closeSearchAiMenu() {
+      state.searchAiOpen = false;
+      notify();
+    },
+    continueSearchInAiTab() {
+      const q = String(state.searchAiQuery || '').trim();
+      const s = state.searchAiState;
+      if (q && s && s.status === 'success') {
+        const lastUser = [...state.aiChatMessages].reverse().find((m) => m.isUser)?.text;
+        if (lastUser !== q) {
+          const ts = Date.now();
+          state.aiChatMessages.push(
+            { id: `u_${ts}`, isUser: true, text: q },
+            {
+              id: `a_${ts + 1}`,
+              isUser: false,
+              text: s.text,
+              modelUsed: s.modelUsed || '',
+              matchedTeams: s.matchedTeams || [],
+              matchedMatches: s.matchedMatches || [],
+              contextLabel: s.contextLabel || ''
+            }
+          );
+        }
+      } else if (q) {
+        state.aiTabInput = q;
+      }
+      state.searchAiOpen = false;
+      state.activeDockTab = 'ai';
+      notify();
+    },
+    async sendAiTabMessage(query) {
+      const clean = String(query || '').trim();
+      if (!clean || state.aiChatLoading) return;
+      ensureNationalCatalogLoaded();
+      const historyBefore = [...state.aiChatMessages];
+      state.aiChatMessages.push({ id: `u_${Date.now()}`, isUser: true, text: clean });
+      state.aiTabInput = '';
+      state.aiChatLoading = true;
+      notify();
+      try {
+        const res = await FF.AiAssistant.ask(clean, historyBefore, state.activeLeagueId, state.teamCatalog);
+        if (res.error) {
+          state.aiChatMessages.push({ id: `e_${Date.now()}`, isUser: false, text: res.error, isError: true });
+        } else {
+          const pool = new Map((state.aiMatchPool || []).map((m) => [m.id, m]));
+          (res.matchedMatches || []).forEach((m) => pool.set(m.id, m));
+          state.aiMatchPool = [...pool.values()];
+          state.aiChatMessages.push({
+            id: `a_${Date.now()}`,
+            isUser: false,
+            text: res.text,
+            modelUsed: res.modelUsed || '',
+            matchedTeams: res.matchedTeams || [],
+            matchedMatches: res.matchedMatches || [],
+            contextLabel: res.contextLabel || ''
+          });
+        }
+      } catch (err) {
+        state.aiChatMessages.push({
+          id: `e_${Date.now()}`,
+          isUser: false,
+          text: err?.message || 'No se pudo conectar con el asistente IA.',
+          isError: true
+        });
+      }
+      state.aiChatLoading = false;
+      notify();
+    },
+    clearAiChat() {
+      state.aiChatMessages = [];
+      state.aiChatLoading = false;
       notify();
     },
     notify

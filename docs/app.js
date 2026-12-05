@@ -38,6 +38,7 @@
     else if (kind === 'comparator') { S.state.comparatorPickSide = null; S.notify(); }
     else if (kind === 'editprofile') { S.state.showEditProfileModal = false; S.notify(); }
     else if (kind === 'youthclub') S.closeYouthClub();
+    else if (kind === 'searchai') S.closeSearchAiMenu();
     else if (kind === 'legal') { S.state.showLegalModal = false; S.state.showAuthPrivacyModal = false; S.notify(); }
     else if (kind === 'player-scope') { S.state.playerScopeMenuOpen = false; S.notify(); }
     else if (kind === 'player-year') { S.state.playerYearMenuOpen = false; S.notify(); }
@@ -234,7 +235,31 @@
       case 'clear-search':
         S.updateSearchQuery('');
         break;
+      case 'ask-search-ai':
+        S.askInSearchAiMenu(el.dataset.prompt || S.state.searchQuery);
+        break;
+      case 'close-search-ai':
+        S.closeSearchAiMenu();
+        break;
+      case 'retry-search-ai':
+        S.askInSearchAiMenu(S.state.searchAiQuery);
+        break;
+      case 'continue-search-ai-tab':
+        S.continueSearchInAiTab();
+        break;
+      case 'ask-ai-quick':
+        S.sendAiTabMessage(el.dataset.prompt);
+        break;
+      case 'clear-ai-chat':
+        S.clearAiChat();
+        break;
+      case 'retry-ai-last': {
+        const lastU = [...(S.state.aiChatMessages || [])].reverse().find((m) => m.isUser)?.text;
+        if (lastU) S.sendAiTabMessage(lastU);
+        break;
+      }
       case 'open-match': {
+        if (el.dataset.fromSearchAi) S.closeSearchAiMenu();
         const id = el.dataset.matchId;
         const pool = [
           ...(S.state.homeEvents.data || []),
@@ -243,7 +268,8 @@
           ...(S.state.rfef1Bundle.data?.events || []),
           ...(S.state.rfef2Bundle.data?.events || []),
           ...(S.state.nationalMatchesState.data || []),
-          ...(S.state.teamDetail?.data?.events || [])
+          ...(S.state.teamDetail?.data?.events || []),
+          ...(S.state.aiMatchPool || [])
         ];
         const found = pool.find((m) => m.id === id);
         if (found) {
@@ -264,6 +290,7 @@
         S.openTeam(el.dataset.teamId, el.dataset.teamName, el.dataset.leagueId);
         break;
       case 'open-team':
+        if (el.dataset.fromSearchAi) S.closeSearchAiMenu();
         S.openTeam(el.dataset.teamId, el.dataset.teamName, el.dataset.leagueId);
         break;
       case 'close-team':
@@ -343,6 +370,9 @@
       }
       case 'set-theme':
         S.setThemeMode(el.dataset.mode);
+        break;
+      case 'set-theme-color':
+        S.setThemeColor(el.dataset.color);
         break;
       case 'set-alert-scope':
         S.setAlertScope(el.dataset.scope);
@@ -431,6 +461,7 @@
   document.addEventListener('input', (e) => {
     const t = e.target;
     if (t.id === 'globalSearchInput') S.updateSearchQuery(t.value);
+    else if (t.id === 'aiChatInput') { S.state.aiTabInput = t.value; }
     else if (t.id === 'youthSearchInput') S.setYouthQuery(t.value);
     else if (t.id === 'nationalSearchInput') { S.state.nationalSearch = t.value; S.notify(); }
     else if (t.id === 'standingsSearchInput') { S.state.standingsSearch = t.value; S.notify(); }
@@ -527,6 +558,10 @@
       const name = document.getElementById('editNameInput')?.value;
       const handle = document.getElementById('editHandleInput')?.value;
       S.updateProfile(name, handle);
+    } else if (f.id === 'aiChatForm') {
+      e.preventDefault();
+      const q = document.getElementById('aiChatInput')?.value || S.state.aiTabInput;
+      if (String(q || '').trim()) S.sendAiTabMessage(q);
     }
   });
 
@@ -562,11 +597,20 @@
   document.addEventListener('pointercancel', () => { draggingNodeIdx = null; });
 
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target?.id === 'globalSearchInput') {
+      const clean = String(e.target.value || '').trim();
+      if (clean.length >= 2) {
+        e.preventDefault();
+        S.askInSearchAiMenu(clean);
+      }
+      return;
+    }
     if (e.key === 'Escape') {
       if (S.state.showLegalModal || S.state.showAuthPrivacyModal) {
         S.state.showLegalModal = false;
         S.state.showAuthPrivacyModal = false;
-      } else if (S.state.showEditProfileModal) S.state.showEditProfileModal = false;
+      } else if (S.state.searchAiOpen) return S.closeSearchAiMenu();
+      else if (S.state.showEditProfileModal) S.state.showEditProfileModal = false;
       else if (S.state.comparatorPickSide) S.state.comparatorPickSide = null;
       else if (S.state.showAddRumourModal) S.state.showAddRumourModal = false;
       else if (S.state.showDatePicker) S.state.showDatePicker = false;

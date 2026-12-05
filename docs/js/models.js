@@ -4,9 +4,19 @@ window.FF = window.FF || {};
   FF.MainDockTab = [
     { route: 'home', label: 'Inicio', icon: 'home' },
     { route: 'search', label: 'Buscar', icon: 'search' },
+    { route: 'ai', label: 'IA', icon: 'smart_toy' },
     { route: 'favorites', label: 'Favoritos', icon: 'favorite' },
     { route: 'account', label: 'Cuenta', icon: 'person' },
     { route: 'plus', label: 'Plus', icon: 'auto_awesome' }
+  ];
+
+  FF.ThemeColor = [
+    { id: 'CORAL_RED', label: 'Rojo Coral', darkHex: '#FF4D2E', lightHex: '#E63B1C' },
+    { id: 'CRIMSON', label: 'Rojo Intenso', darkHex: '#EF233C', lightHex: '#D90429' },
+    { id: 'ROYAL_BLUE', label: 'Azul Real', darkHex: '#4D8DFF', lightHex: '#2364DB' },
+    { id: 'EMERALD', label: 'Verde Césped', darkHex: '#22C55E', lightHex: '#15803D' },
+    { id: 'GOLD', label: 'Oro Campeón', darkHex: '#FFB703', lightHex: '#B45309' },
+    { id: 'VIOLET', label: 'Morado Real', darkHex: '#A855F7', lightHex: '#7E22CE' }
   ];
 
   FF.HomeSection = [

@@ -482,19 +482,20 @@ button {
 .bottom-dock {
   pointer-events: auto;
   width: 100%;
-  max-width: 460px;
+  max-width: 520px;
   background: var(--dock-bg);
   border: 1px solid var(--line-strong);
   border-radius: 26px;
-  padding: 6px;
+  padding: 6px 4px;
   display: flex;
-  gap: 4px;
+  gap: 2px;
   box-shadow: var(--shadow-lg);
   backdrop-filter: blur(18px);
 }
 
 .dock-item {
   flex: 1;
+  min-width: 0;
   min-height: 50px;
   border-radius: 18px;
   border: none;
@@ -505,9 +506,10 @@ button {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  padding: 5px 4px;
-  font-size: 11px;
+  padding: 5px 2px;
+  font-size: 10px;
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .dock-item.active {
@@ -1177,7 +1179,7 @@ button {
 
 .auth-tab.active {
   background: var(--surface3);
-  border-color: rgba(255, 77, 46, 0.55);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
   color: var(--accent);
   font-weight: 700;
 }
@@ -1529,7 +1531,7 @@ button {
 }
 
 .liquid-glass-pill:hover {
-  border-color: rgba(255, 92, 57, 0.55);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
 .liquid-glass-pill:active {
@@ -1618,7 +1620,7 @@ button {
   border-radius: 28px;
   padding: 16px 18px 18px;
   background: radial-gradient(circle at 15% 6%, rgba(255, 255, 255, 0.15), transparent 54%),
-              radial-gradient(circle at 88% 12%, rgba(255, 92, 57, 0.14), transparent 48%),
+              radial-gradient(circle at 88% 12%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 48%),
               linear-gradient(145deg, rgba(26, 37, 61, 0.84), rgba(17, 24, 41, 0.78));
   backdrop-filter: blur(26px) saturate(175%);
   -webkit-backdrop-filter: blur(26px) saturate(175%);
@@ -1676,8 +1678,8 @@ button {
 }
 
 .liquid-glass-option.active {
-  background: linear-gradient(135deg, rgba(255, 92, 57, 0.26), rgba(32, 46, 74, 0.72));
-  border-color: rgba(255, 92, 57, 0.78);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 26%, transparent), rgba(32, 46, 74, 0.72));
+  border-color: color-mix(in srgb, var(--accent) 78%, transparent);
 }
 
 [data-theme="light"] .liquid-glass-option {
@@ -1686,8 +1688,8 @@ button {
 }
 
 [data-theme="light"] .liquid-glass-option.active {
-  background: linear-gradient(135deg, rgba(255, 92, 57, 0.16), rgba(255, 255, 255, 0.92));
-  border-color: rgba(255, 92, 57, 0.72);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, transparent), rgba(255, 255, 255, 0.92));
+  border-color: color-mix(in srgb, var(--accent) 72%, transparent);
 }
 
 .liquid-glass-option-body {
@@ -1761,3 +1763,219 @@ button {
   to { transform: translateX(125%); }
 }
 
+/* AI Assistant UI (Search AI Menu & IA Tab) */
+.ai-badge-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ai-banner-card {
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+
+.ai-prompt-chip {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ai-prompt-chip:hover {
+  border-color: var(--accent);
+}
+
+.ai-composer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.ai-composer .input-box {
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-send-btn {
+  min-width: 50px;
+  min-height: 48px;
+  padding: 0 14px;
+  flex-shrink: 0;
+}
+
+.ai-bubble-row.user {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.ai-bubble-user {
+  max-width: 86%;
+  padding: 10px 14px;
+  border-radius: 18px 18px 4px 18px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+  font-size: 13.5px;
+  white-space: pre-wrap;
+}
+
+.ai-bubble-bot {
+  padding: 14px;
+  border-radius: 18px 18px 18px 4px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+}
+
+.ai-bubble-bot.error {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+}
+
+.ai-bubble-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.ai-ctx-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+
+.ai-bubble-text {
+  font-size: 13.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ai-entity-chip {
+  min-height: 46px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: var(--surface2);
+  border: 1px solid var(--line);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+
+.ai-match-shortcut {
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--surface2);
+  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+
+/* Custom Red/White & Red/Black AI Logo */
+.ai-logo-svg.selected .ai-logo-bg {
+  fill: var(--accent);
+  stroke: #090D18;
+}
+
+.ai-logo-svg.selected .ai-logo-ia {
+  fill: #FFFFFF;
+}
+
+.ai-logo-svg.selected .ai-logo-spark {
+  fill: #FFFFFF;
+  stroke: #090D18;
+}
+
+.ai-logo-svg.unselected .ai-logo-bg {
+  fill: #090D18;
+  stroke: var(--accent);
+}
+
+.ai-logo-svg.unselected .ai-logo-ia {
+  fill: var(--accent);
+}
+
+.ai-logo-svg.unselected .ai-logo-spark {
+  fill: var(--accent);
+  stroke: none;
+}
+
+[data-theme="light"] .ai-logo-svg.unselected .ai-logo-bg {
+  fill: #FFFFFF;
+  stroke: var(--accent);
+}
+
+[data-theme="light"] .ai-logo-svg.unselected .ai-logo-ia {
+  fill: #090D18;
+}
+
+/* App Accent Color Picker */
+.theme-color-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.theme-color-chip {
+  min-height: 46px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface2);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: border-color .15s ease, background .15s ease;
+}
+
+.theme-color-chip.active {
+  background: var(--surface3);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.theme-swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.7);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}

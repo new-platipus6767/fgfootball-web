@@ -13,6 +13,16 @@ window.FF = window.FF || {};
       </svg>`;
   }
 
+  function aiLogoSvg(size = 24, selected = true) {
+    const r = Math.round(size * 0.28);
+    return `
+      <svg class="ai-logo-svg${selected ? ' selected' : ' unselected'}" width="${size}" height="${size}" viewBox="0 0 64 64" style="border-radius:${r}px;flex-shrink:0;" aria-hidden="true">
+        <rect class="ai-logo-bg" x="2" y="2" width="60" height="60" rx="16" stroke-width="3"></rect>
+        <path class="ai-logo-ia" d="M14 22h7v26h-7zM34.5 22h6.8l9.7 26h-7l-1.8-5.3h-8.5l-1.8 5.3h-6.8L34.5 22zm.7 15h5.4l-2.7-8.2L35.2 37z"></path>
+        <path class="ai-logo-spark" d="M50 10 L51.5 14.5 L56 16 L51.5 17.5 L50 22 L48.5 17.5 L44 16 L48.5 14.5 Z" stroke-width="2" stroke-linejoin="round"></path>
+      </svg>`;
+  }
+
   function iconSpan(name, filled = false, extraStyle = '') {
     return `<span class="material-symbols-rounded${filled ? ' filled' : ''}" style="${extraStyle}">${name}</span>`;
   }
@@ -886,12 +896,128 @@ window.FF = window.FF || {};
           </div>`}`;
   }
 
+  function renderAiEntityShortcuts(matchedTeams, matchedMatches, fromSearchModal = false) {
+    const teams = matchedTeams || [];
+    const matches = matchedMatches || [];
+    if (!teams.length && !matches.length) return '';
+    const extraAttr = fromSearchModal ? ' data-from-search-ai="1"' : '';
+    return `
+      <div class="col-gap-10" style="margin-top:8px;">
+        ${teams.length ? `
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            ${teams.map((t) => `
+              <button class="ai-entity-chip" data-action="open-team"${extraAttr} data-team-id="${esc(t.id)}" data-team-name="${esc(t.name)}" data-league-id="${esc(t.leagueId)}">
+                ${teamCrest(t.logo, t.name, 22)}
+                <span>
+                  <strong style="display:block;font-size:12.5px;">${esc(t.name)}</strong>
+                  <span class="text-muted" style="font-size:10.5px;">${esc(FF.Competitions.get(t.leagueId).shortName)}</span>
+                </span>
+                ${iconSpan('chevron_right', false, 'font-size:17px;color:var(--accent);')}
+              </button>`).join('')}
+          </div>` : ''}
+        ${matches.length ? `
+          <div class="col-gap-10" style="gap:6px;">
+            ${matches.map((ev) => {
+              const stText = ev.state === 'LIVE'
+                ? `EN DIRECTO ${ev.home.score}-${ev.away.score}`
+                : (ev.state === 'POST' ? `FINAL ${ev.home.score}-${ev.away.score}` : (ev.epochMs ? FF.Format.dateTime(ev.epochMs) : ev.statusDetail));
+              return `
+                <button class="ai-match-shortcut" data-action="open-match"${extraAttr} data-match-id="${esc(ev.id)}">
+                  ${teamCrest(ev.home.logo, ev.home.name, 20)}
+                  <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:12.5px;">${esc(ev.home.shortName || ev.home.name)} vs ${esc(ev.away.shortName || ev.away.name)}</span>
+                  <span style="font-size:11px;font-weight:700;color:${ev.state === 'LIVE' ? 'var(--live)' : 'var(--accent)'};">${esc(stText)}</span>
+                  ${iconSpan('chevron_right', false, 'font-size:17px;color:var(--text-muted);')}
+                </button>`;
+            }).join('')}
+          </div>` : ''}
+      </div>`;
+  }
+
+  function renderAiScreen(state, activeComp) {
+    const footballPrompts = [
+      '¿Cuándo juega el Pucela?',
+      '¿Cuándo juega el Real Madrid?',
+      '¿Cómo va la clasificación?',
+      '¿Quién es el pichichi?'
+    ];
+    const appGuidePrompts = [
+      '¿Cómo uso la Pizarra táctica?',
+      '¿Cómo sigo a mi equipo favorito?',
+      '¿Dónde veo 1ª y 2ª RFEF?',
+      '¿Cómo traduzco las noticias?'
+    ];
+
+    const msgsHtml = state.aiChatMessages.map((msg) => {
+      if (msg.isUser) {
+        return `<div class="ai-bubble-row user"><div class="ai-bubble-user">${esc(msg.text)}</div></div>`;
+      }
+      return `
+        <div class="ai-bubble-bot${msg.isError ? ' error' : ''}">
+          <div class="ai-bubble-head">
+            ${msg.isError ? iconSpan('error_outline', true, 'font-size:16px;color:var(--danger);') : aiLogoSvg(18, true)}
+            <strong style="font-size:12px;color:${msg.isError ? 'var(--danger)' : 'var(--accent)'};">${msg.isError ? 'Error del asistente' : 'FGFootBall IA'}</strong>
+            ${msg.contextLabel ? `<span class="ai-ctx-pill">${esc(msg.contextLabel)}</span>` : ''}
+            ${msg.modelUsed ? `<span class="text-faint" style="margin-left:auto;font-size:11px;">${esc(msg.modelUsed)}</span>` : ''}
+          </div>
+          <div class="ai-bubble-text">${esc(msg.text)}</div>
+          ${msg.isError ? `<button class="btn-outlined" style="margin-top:8px;" data-action="retry-ai-last">${iconSpan('refresh', false, 'font-size:16px;')} Reintentar</button>` : ''}
+          ${renderAiEntityShortcuts(msg.matchedTeams, msg.matchedMatches, false)}
+        </div>`;
+    }).join('');
+
+    const loadingHtml = state.aiChatLoading ? `
+      <div class="ai-bubble-bot">
+        <div class="ai-bubble-head">
+          <span class="spinner" style="width:16px;height:16px;border-width:2px;"></span>
+          <strong style="font-size:12px;color:var(--accent);">Consultando datos en directo y preparando respuesta…</strong>
+        </div>
+      </div>` : '';
+
+    return `
+      <div class="card" style="border-color:color-mix(in srgb, var(--accent) 40%, transparent);">
+        <div class="row-gap-8" style="gap:12px;">
+          ${aiLogoSvg(44, true)}
+          <div style="flex:1;min-width:0;">
+            <h2 class="screen-title" style="font-size:22px;">Asistente IA</h2>
+            <p class="screen-sub" style="margin-top:2px;">Horarios en directo (ej. Pucela, Barça, Atleti) y guía completa de FGFootBall · ${esc(activeComp.name)}</p>
+          </div>
+          ${state.aiChatMessages.length ? `<button class="icon-btn" data-action="clear-ai-chat" title="Limpiar chat" aria-label="Limpiar chat">${iconSpan('delete_sweep')}</button>` : ''}
+        </div>
+      </div>
+
+      ${(msgsHtml || loadingHtml) ? `<div class="col-gap-10">${msgsHtml}${loadingHtml}</div>` : ''}
+
+      <form id="aiChatForm" class="card ai-composer">
+        <input id="aiChatInput" class="input-box" type="text" placeholder="Pregunta por un partido (ej. ¿cuándo juega el Pucela?) o cómo usar la app..." value="${esc(state.aiTabInput)}" ${state.aiChatLoading ? 'disabled' : ''} />
+        <button type="submit" class="btn-primary ai-send-btn" ${state.aiChatLoading ? 'disabled' : ''} aria-label="Enviar pregunta">
+          ${iconSpan('send', false, 'font-size:19px;')}
+        </button>
+      </form>
+
+      <div class="col-gap-10" style="gap:8px;">
+        <div class="text-accent" style="font-size:12.5px;font-weight:700;">Fútbol en directo y horarios</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          ${footballPrompts.map((p) => `<button class="ai-prompt-chip" data-action="ask-ai-quick" data-prompt="${esc(p)}" ${state.aiChatLoading ? 'disabled' : ''}>${iconSpan('auto_awesome', false, 'font-size:15px;color:var(--accent);')}<span>${esc(p)}</span></button>`).join('')}
+        </div>
+        <div class="text-muted" style="font-size:12.5px;font-weight:700;margin-top:4px;">Preguntas sobre cómo usar la app</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          ${appGuidePrompts.map((p) => `<button class="ai-prompt-chip" data-action="ask-ai-quick" data-prompt="${esc(p)}" ${state.aiChatLoading ? 'disabled' : ''}>${iconSpan('help_outline', false, 'font-size:15px;color:var(--accent);')}<span>${esc(p)}</span></button>`).join('')}
+        </div>
+      </div>`;
+  }
+
   function renderSearchScreen(state, matchingTeams) {
     const suggestions = ['Lamine Yamal', 'Kylian Mbappé', 'Vinícius Júnior', 'Jude Bellingham', 'Pedri', 'Real Madrid', 'Barcelona', 'Real Valladolid'];
+    const aiSuggestions = ['¿Cuándo juega el Pucela?', '¿Cuándo juega el Real Madrid?', '¿Cómo va la clasificación de LaLiga?', '¿Cómo sigo a un equipo?'];
+    const cleanQ = state.searchQuery.trim();
     let resultsHtml = '';
-    if (state.searchQuery.trim().length < 2) {
+    if (cleanQ.length < 2) {
       resultsHtml = `
-        <div class="text-muted" style="font-size:13.5px;font-weight:600;">Búsquedas rápidas</div>
+        <div class="text-accent" style="font-size:13.5px;font-weight:700;">Preguntar al Menú de IA</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          ${aiSuggestions.map((p) => `<button class="ai-prompt-chip" data-action="ask-search-ai" data-prompt="${esc(p)}">${iconSpan('auto_awesome', false, 'font-size:15px;color:var(--accent);')}<span>${esc(p)}</span></button>`).join('')}
+        </div>
+        <div class="text-muted" style="font-size:13.5px;font-weight:600;margin-top:4px;">Búsquedas rápidas</div>
         <div class="pill-strip">
           ${suggestions.map((s) => `<button class="section-pill" data-action="quick-search" data-term="${esc(s)}">${esc(s)}</button>`).join('')}
         </div>`;
@@ -930,14 +1056,26 @@ window.FF = window.FF || {};
         ${clubsBlock}`;
     }
 
+    const aiBanner = cleanQ.length >= 2 ? `
+      <button class="ai-banner-card" data-action="ask-search-ai" data-prompt="${esc(cleanQ)}">
+        ${aiLogoSvg(32, true)}
+        <div style="flex:1;min-width:0;text-align:left;">
+          <div class="text-accent" style="font-size:12.5px;font-weight:700;">Menú de IA · Preguntar a la IA</div>
+          <div style="font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Consultar con datos en directo sobre «${esc(cleanQ)}»</div>
+        </div>
+        ${iconSpan('chevron_right', false, 'color:var(--accent);')}
+      </button>` : '';
+
     return `
-      <h2 class="screen-title">Buscar futbolistas y clubes</h2>
-      <p class="screen-sub">Abre la ficha completa de cualquier jugador (bio, estadísticas por temporada y trayectoria) o explora plantillas y calendarios.</p>
+      <h2 class="screen-title">Buscar futbolistas, clubes o preguntar a la IA</h2>
+      <p class="screen-sub">Busca jugadores, clubes y selecciones o pregunta en lenguaje natural (ej. «¿cuándo juega el Pucela?») para abrir el Menú de IA.</p>
       <div class="search-wrap">
         <span class="search-icon">${iconSpan('search', false, 'color:var(--accent);')}</span>
-        <input id="globalSearchInput" class="input-box" type="text" placeholder="Buscar futbolista, club o selección..." value="${esc(state.searchQuery)}" />
+        <input id="globalSearchInput" class="input-box" style="${cleanQ.length >= 2 ? 'padding-right:84px;' : ''}" type="text" placeholder="Busca equipo, jugador o pregunta a la IA (ej. ¿cuándo juega el Pucela?)..." value="${esc(state.searchQuery)}" />
+        ${cleanQ.length >= 2 ? `<button class="icon-btn" style="position:absolute;right:${state.searchQuery ? '44px' : '4px'};top:50%;transform:translateY(-50%);" data-action="ask-search-ai" data-prompt="${esc(cleanQ)}" aria-label="Preguntar a la IA">${aiLogoSvg(24, true)}</button>` : ''}
         ${state.searchQuery ? `<button class="icon-btn clear-btn" data-action="clear-search" aria-label="Limpiar">${iconSpan('close')}</button>` : ''}
       </div>
+      ${aiBanner}
       ${resultsHtml}`;
   }
 
@@ -1019,9 +1157,24 @@ window.FF = window.FF || {};
       </div>
 
       <div class="card col-gap-10">
-        <div style="font-size:14px;font-weight:700;">Apariencia</div>
+        <div style="font-size:14px;font-weight:700;">Apariencia y color</div>
+        <div class="text-muted" style="font-size:12px;font-weight:600;">Tema de la app</div>
         <div class="pill-strip">
           ${themeModes.map(([id, lbl]) => `<button class="filter-chip${s.themeMode === id ? ' active' : ''}" data-action="set-theme" data-mode="${id}">${lbl}</button>`).join('')}
+        </div>
+        <div style="height:1px;background:var(--line);margin:2px 0;"></div>
+        <div class="text-muted" style="font-size:12px;font-weight:600;">Color principal</div>
+        <div class="theme-color-grid">
+          ${(FF.ThemeColor || []).map((tc) => {
+            const isLightNow = document.documentElement.getAttribute('data-theme') === 'light';
+            const hex = isLightNow ? tc.lightHex : tc.darkHex;
+            const activeColor = (s.themeColor || 'CORAL_RED') === tc.id;
+            return `
+              <button class="theme-color-chip${activeColor ? ' active' : ''}" data-action="set-theme-color" data-color="${esc(tc.id)}" style="${activeColor ? `border-color:${hex};` : ''}">
+                <span class="theme-swatch" style="background:${hex};">${activeColor ? iconSpan('check', true, 'font-size:13px;color:#fff;') : ''}</span>
+                <span>${esc(tc.label)}</span>
+              </button>`;
+          }).join('')}
         </div>
       </div>
 
@@ -1207,6 +1360,8 @@ window.FF = window.FF || {};
         else mainBody = renderYouthScreen(state, persisted);
       } else if (state.activeDockTab === 'search') {
         mainBody = renderSearchScreen(state, S.matchingTeams(state.searchQuery));
+      } else if (state.activeDockTab === 'ai') {
+        mainBody = renderAiScreen(state, activeComp);
       } else if (state.activeDockTab === 'favorites') {
         mainBody = renderFavoritesScreen(persisted);
       } else if (state.activeDockTab === 'account') {
@@ -1220,7 +1375,7 @@ window.FF = window.FF || {};
           <aside class="nav-rail" aria-label="Navegación principal">
             ${FF.MainDockTab.map((t) => `
               <button class="rail-item${state.activeDockTab === t.route ? ' active' : ''}" data-action="select-dock" data-target="${t.route}">
-                ${iconSpan(t.icon, state.activeDockTab === t.route)}
+                ${t.route === 'ai' ? aiLogoSvg(24, state.activeDockTab === t.route) : iconSpan(t.icon, state.activeDockTab === t.route)}
                 <span>${esc(t.label)}</span>
               </button>`).join('')}
           </aside>
@@ -1259,7 +1414,7 @@ window.FF = window.FF || {};
           <nav class="bottom-dock" aria-label="Menú inferior">
             ${FF.MainDockTab.map((t) => `
               <button class="dock-item${state.activeDockTab === t.route ? ' active' : ''}" data-action="select-dock" data-target="${t.route}">
-                ${iconSpan(t.icon, state.activeDockTab === t.route)}
+                ${t.route === 'ai' ? aiLogoSvg(22, state.activeDockTab === t.route) : iconSpan(t.icon, state.activeDockTab === t.route)}
                 <span>${esc(t.label)}</span>
               </button>`).join('')}
           </nav>
@@ -1730,6 +1885,50 @@ window.FF = window.FF || {};
                 <div class="row-gap-8" style="flex-wrap:wrap;">
                   <button class="btn-primary" style="flex:1;" data-action="open-url" data-url="https://www.fcylf.es/competiciones">${iconSpan('open_in_new', false, 'font-size:18px;')}<span>Competiciones FCyLF</span></button>
                   <button class="btn-outlined accent" style="flex:1;" data-action="open-url" data-url="https://intranet.rfcylf.es/">${iconSpan('lock', false, 'font-size:18px;color:var(--accent);')}<span>Intranet RFCyLF</span></button>
+                </div>
+              </div>
+            </div>
+          </div>`);
+      }
+
+      if (state.searchAiOpen) {
+        const s = state.searchAiState || { status: 'loading' };
+        let bodyHtml = '';
+        if (s.status === 'loading') {
+          bodyHtml = loadingCard(s.statusNote || 'Consultando datos en directo de FGFootBall…');
+        } else if (s.status === 'error') {
+          bodyHtml = `
+            <div class="card" style="border-color:color-mix(in srgb, var(--danger) 45%, transparent);">
+              <p style="margin:0 0 10px;font-size:13.5px;">${esc(s.error || 'No se pudo conectar con la IA.')}</p>
+              <button class="btn-primary" data-action="retry-search-ai">${iconSpan('refresh', false, 'font-size:17px;')} Reintentar</button>
+            </div>`;
+        } else {
+          bodyHtml = `
+            ${s.contextLabel ? `<div><span class="ai-ctx-pill">Datos en directo: ${esc(s.contextLabel)}</span></div>` : ''}
+            <div class="ai-bubble-text">${esc(s.text || '')}</div>
+            ${renderAiEntityShortcuts(s.matchedTeams, s.matchedMatches, true)}`;
+        }
+        modals.push(`
+          <div class="modal-backdrop" data-backdrop-close="searchai">
+            <div class="modal-sheet compact" role="dialog" aria-label="Menú de IA">
+              <div class="modal-header">
+                <div class="row-gap-8" style="min-width:0;flex:1;">
+                  ${aiLogoSvg(38, true)}
+                  <div style="min-width:0;flex:1;">
+                    <strong style="display:block;font-size:16px;">Menú de IA</strong>
+                    <div class="text-muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">«${esc(state.searchAiQuery)}»</div>
+                  </div>
+                </div>
+                <button class="icon-btn" data-action="close-search-ai" aria-label="Cerrar">${iconSpan('close')}</button>
+              </div>
+              <div class="modal-body">
+                ${bodyHtml}
+                <div class="row-gap-8" style="margin-top:6px;flex-wrap:wrap;">
+                  <button class="btn-outlined" data-action="close-search-ai">Cerrar</button>
+                  <button class="btn-primary" style="flex:1;" data-action="continue-search-ai-tab">
+                    ${aiLogoSvg(18, false)}
+                    <span>Continuar en pestaña IA</span>
+                  </button>
                 </div>
               </div>
             </div>
