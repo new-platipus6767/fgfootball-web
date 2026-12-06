@@ -469,6 +469,12 @@ window.FF = window.FF || {};
       }).join('\n\n');
     }
 
+    const contextLines = (grounded.promptContext || '').split('\n').map((l) => l.trim()).filter(Boolean);
+    const playerHit = contextLines.find((l) => l.startsWith('- ') && l.includes('(') && !l.includes('vs'));
+    if (playerHit && /equipo|juega|donde|quien|futbolista/.test(nq)) {
+      return playerHit.replace(/^- /, '') + '.';
+    }
+
     if (/pizarra|alineacion|tactic/.test(nq)) {
       return 'Para usar la Pizarra táctica abre la pestaña Plus abajo -> Pizarra táctica. Elige una formación (4-3-3, 4-4-2, etc.), arrastra las fichas sobre el campo y pulsa Guardar alineación para recuperarla cuando quieras.';
     }
@@ -482,9 +488,9 @@ window.FF = window.FF || {};
       return 'En Inicio -> Noticias tienes un selector rápido ES / EN arriba a la derecha para traducir titulares al español o leerlos en su idioma original, además del icono de marcador para guardarlas en Favoritos.';
     }
     if (grounded.promptContext) {
-      return grounded.promptContext;
+      return grounded.promptContext.slice(0, 600);
     }
-    return 'Puedes preguntarme cuándo juega cualquier equipo (por ejemplo: "¿Cuándo juega el Pucela?" o "¿Cuándo juega el Real Madrid?") o cómo usar Pizarra táctica, Favoritos, 1ª/2ª RFEF, Noticias y Comparador.';
+    return 'Puedes preguntarme cuándo juega cualquier equipo (por ejemplo: "¿Cuándo juega el Pucela?" o "¿Cuándo juega el Real Madrid?"), jugadores (ej. "¿En qué equipo juega Morata?"), clasificación o cómo usar la app.';
   }
 
   async function callOpenAiCompatible(url, body, timeoutMs) {
@@ -541,20 +547,29 @@ window.FF = window.FF || {};
         text = await callOpenAiCompatible(
           'https://text.pollinations.ai/openai',
           { model: 'openai-fast', messages, temperature: 0.35 },
-          18000
+          14000
         );
-        modelUsed = 'IA En Directo';
+        modelUsed = 'ChatGPT (OpenAI)';
       } catch {
         try {
           text = await callOpenAiCompatible(
-            'https://api.llm7.io/v1/chat/completions',
-            { model: 'default', messages, temperature: 0.35 },
-            20000
+            'https://text.pollinations.ai/openai',
+            { model: 'openai', messages, temperature: 0.35 },
+            14000
           );
-          modelUsed = 'IA En Directo (Respaldo)';
+          modelUsed = 'ChatGPT (OpenAI)';
         } catch {
-          text = buildLocalFallbackReply(cleanQuery, grounded);
-          modelUsed = 'Datos en directo FGFootBall';
+          try {
+            text = await callOpenAiCompatible(
+              'https://api.llm7.io/v1/chat/completions',
+              { model: 'default', messages, temperature: 0.35 },
+              16000
+            );
+            modelUsed = 'ChatGPT (OpenAI)';
+          } catch {
+            text = buildLocalFallbackReply(cleanQuery, grounded);
+            modelUsed = 'Datos en directo FGFootBall';
+          }
         }
       }
 

@@ -1948,20 +1948,19 @@ button {
   justify-content: center;
   overflow: hidden;
   flex-shrink: 0;
-  background: #F3F6FE;
-  border: 1.4px solid var(--line-strong);
+  background: transparent;
+  border: none;
   box-sizing: border-box;
 }
 
 .ai-logo-photo.selected {
-  border-color: var(--accent);
+  border: none;
 }
 
 .ai-logo-photo img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  transform: scale(1.24);
+  object-fit: contain;
   display: block;
 }
 
