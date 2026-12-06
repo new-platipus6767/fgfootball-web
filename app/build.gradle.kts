@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.fgfootball.qrxmwt"
     minSdk = 24
     targetSdk = 36
-    versionCode = 5
-    versionName = "1.1"
+    versionCode = 10
+    versionName = "1.14"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -44,7 +44,7 @@ android {
     release {
       isCrunchPngs = true
       isMinifyEnabled = true
-      isShrinkResources = true
+      isShrinkResources = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.

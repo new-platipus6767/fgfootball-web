@@ -15,9 +15,10 @@ window.FF = window.FF || {};
 
   function aiLogoSvg(size = 24, selected = true) {
     const r = Math.round(size * 0.28);
+    const src = selected ? './assets/ai_logo.png' : './assets/ai_logo_unselected.png';
     return `
       <span class="ai-logo-photo${selected ? ' selected' : ' unselected'}" style="width:${size}px;height:${size}px;border-radius:${r}px;" aria-hidden="true">
-        <img src="./assets/ai_logo.jpg" alt="" />
+        <img src="${src}" alt="" />
       </span>`;
   }
 

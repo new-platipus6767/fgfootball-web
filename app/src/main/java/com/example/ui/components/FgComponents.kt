@@ -374,37 +374,20 @@ fun FgAiLogo(
     contentDescription: String? = null,
     modifier: Modifier = Modifier
 ) {
-    val colors = FgThemeTokens.colors
     val cornerRadius = size * 0.28f
-    val borderColor = if (selected) colors.accent else colors.lineStrong
-    val borderWidth = if (selected) {
-        if (size >= 30.dp) 1.8.dp else 1.4.dp
-    } else {
-        1.dp
-    }
+    val iconRes = if (selected) R.drawable.ic_fg_ai_photo else R.drawable.ic_fg_ai_photo_unselected
 
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(cornerRadius))
-            .background(Color(0xFFF3F6FE))
-            .border(
-                width = borderWidth,
-                color = borderColor,
-                shape = RoundedCornerShape(cornerRadius)
-            ),
+            .clip(RoundedCornerShape(cornerRadius)),
         contentAlignment = Alignment.Center
     ) {
         Image(
-            painter = painterResource(id = R.drawable.ic_fg_ai_photo),
+            painter = painterResource(id = iconRes),
             contentDescription = contentDescription,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = 1.24f
-                    scaleY = 1.24f
-                }
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize()
         )
     }
 }
