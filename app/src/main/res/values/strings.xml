@@ -36,6 +36,9 @@
     <string name="ai_continue_in_tab">Continuar en pestaña IA</string>
     <string name="ai_clear_chat">Limpiar chat</string>
     <string name="ai_send">Enviar pregunta</string>
+    <string name="ai_voice_input">Dictar pregunta por voz</string>
+    <string name="ai_voice_prompt">Habla para transcribir tu pregunta</string>
+    <string name="voice_not_available">El dictado por voz no está disponible en este dispositivo</string>
     <string name="cd_ai_icon">Asistente de Inteligencia Artificial</string>
     <string name="player_profile_title">Ficha de Jugador</string>
     <string name="season_stats_title">Estadísticas de la temporada</string>

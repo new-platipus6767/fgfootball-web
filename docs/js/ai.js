@@ -13,6 +13,11 @@ window.FF = window.FF || {};
 
   const CLUB_NICKNAMES = [
     ['pucela', 'Real Valladolid'],
+    ['el pueda', 'Real Valladolid'],
+    ['del pueda', 'Real Valladolid'],
+    ['al pueda', 'Real Valladolid'],
+    ['puzela', 'Real Valladolid'],
+    ['pusela', 'Real Valladolid'],
     ['blanquivioletas', 'Real Valladolid'],
     ['valladolid', 'Real Valladolid'],
     ['atleti', 'Atlético Madrid'],
@@ -100,23 +105,33 @@ window.FF = window.FF || {};
   ];
 
   const SYSTEM_INSTRUCTION = [
-    'Eres el Asistente IA oficial integrado dentro de FGFootBall.',
-    'Responde siempre en español claro, directo y útil.',
-    'TIENES DOS MISIONES PRINCIPALES:',
-    '1. RESPONDER SOBRE FÚTBOL EN TIEMPO REAL usando los [DATOS EN DIRECTO DE FGFOOTBALL] adjuntos:',
-    '- Si preguntan cuándo juega el Pucela, Valladolid, Real Madrid, Barça u otro club, prioriza fechas, horas (hora peninsular española), rival, competición y estadio reales de los datos adjuntos.',
-    '- Si hay un partido EN DIRECTO, indícalo primero con marcador y minuto.',
-    '- Si no aparece ningún próximo partido programado en el calendario actual, dilo honestamente y menciona su último resultado y situación en tabla.',
-    '- Nunca inventes marcadores ni horarios que no estén en los datos reales.',
-    '2. EXPLICAR CÓMO USAR CUALQUIER PARTE DE LA APP FGFOOTBALL:',
-    '- Inicio: partidos en directo, jornada, accesos rápidos y subsecciones arriba (Inicio, Resultados con filtros por fecha/estado/Mis equipos, Clasificación con 1ª, 2ª Hypermotion, 1ª RFEF G1-G2 y 2ª RFEF G1-G5, Selecciones, Estadísticas de pichichis/asistentes, Noticias con cambio rápido ES/EN y guardado, Fichajes con publicación de rumores, y Fútbol Base RFCyLF).',
-    '- Selector superior de competición: cambia entre LaLiga EA Sports, Copa del Rey, Liga F, Premier, Bundesliga, Serie A, Ligue 1, Champions, Europa League y Selecciones.',
-    '- Buscar: busca futbolistas, clubes y selecciones o pulsa "Preguntar a la IA" para abrir el Menú de IA.',
-    '- IA (pestaña dedicada): chat con contexto en directo para preguntas de fútbol o dudas de uso.',
-    '- Favoritos: clubes, jugadores y noticias guardadas (pulsa Seguir dentro de cualquier ficha).',
-    '- Cuenta: sesión con Google o correo local, tema Oscuro/Claro/Sistema, liga por defecto y alertas de gol.',
-    '- Plus: Pizarra táctica (mueve fichas y guarda alineaciones), Stats avanzadas, Comparador de futbolistas e Históricas.'
+    'Eres el Asistente IA oficial de FGFootBall. Responde SIEMPRE en español, muy directo, breve y fácil de entender.',
+    'REGLAS DE ESTILO (OBLIGATORIAS):',
+    '- Máximo 2 a 4 líneas cortas o viñetas breves (•). Cero rodeos, cero introducciones ni despedidas largas.',
+    '- Empieza directamente con el dato exacto que pide el usuario.',
+    '- Usa los [DATOS EN DIRECTO DE FGFOOTBALL] cuando existan (equipos, jugadores, partidos, horarios peninsulares, resultados y tabla). Si falta un dato, dilo en una línea corta sin tutoriales.',
+    '- Nunca inventes marcadores, horarios ni fichajes.',
+    '- Solo explica pestañas o menús de la app si el usuario pregunta cómo usar FGFootBall.'
   ].join('\n');
+
+  function editDistance(a, b) {
+    const m = a.length;
+    const n = b.length;
+    if (!m) return n;
+    if (!n) return m;
+    const dp = Array.from({ length: n + 1 }, (_, i) => i);
+    for (let i = 1; i <= m; i++) {
+      let prev = dp[0];
+      dp[0] = i;
+      for (let j = 1; j <= n; j++) {
+        const tmp = dp[j];
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+        prev = tmp;
+      }
+    }
+    return dp[n];
+  }
 
   function normalize(raw) {
     return String(raw || '')
@@ -214,6 +229,41 @@ window.FF = window.FF || {};
       }
     }
 
+    if (candidates.size === 0 && tokens.length) {
+      const fuzzyCanonicals = [];
+      for (const tok of tokens) {
+        if (tok.length < 4) continue;
+        const hasArticle = normQuery.includes(`el ${tok}`) || normQuery.includes(`del ${tok}`) || normQuery.includes(`al ${tok}`);
+        const maxDist = (tok.length >= 5 && hasArticle) ? 2 : 1;
+        let bestDist = Infinity;
+        let bestCanonical = null;
+        for (const [alias, canonical] of CLUB_NICKNAMES) {
+          if (alias.includes(' ') || alias.length < 4) continue;
+          if (Math.abs(tok.length - alias.length) > maxDist) continue;
+          const dist = editDistance(tok, alias);
+          if (dist <= maxDist && (hasArticle || tok[0] === alias[0]) && dist < bestDist) {
+            bestDist = dist;
+            bestCanonical = canonical;
+          }
+        }
+        if (bestCanonical) fuzzyCanonicals.push(bestCanonical);
+      }
+      if (fuzzyCanonicals.length) {
+        for (const team of catalog) {
+          if (team.isYouth) continue;
+          const tName = normalize(team.name);
+          const tShort = normalize(team.shortName);
+          for (const canonical of fuzzyCanonicals) {
+            const cNorm = normalize(canonical);
+            if (tName === cNorm || tShort === cNorm || tName.includes(cNorm)) {
+              const leagueBonus = (team.leagueId === 'esp.1' || team.leagueId === 'esp.2' || team.leagueId === 'rfef.1' || team.leagueId === 'rfef.2') ? 8 : 4;
+              consider(team, 85 + leagueBonus);
+            }
+          }
+        }
+      }
+    }
+
     if (candidates.size === 0 && (aliasMatches.length || tokens.length)) {
       const probe = aliasMatches[0] || tokens.join(' ');
       const liveFound = await FF.Repo.searchTeams(probe).catch(() => []);
@@ -226,9 +276,11 @@ window.FF = window.FF || {};
       .filter((t, idx, arr) => arr.findIndex((o) => normalize(o.name) === normalize(t.name) && o.id === t.id) === idx)
       .slice(0, 3);
 
-    const wantsStandings = /clasificacion|tabla|puntos|puesto|lider/.test(normQuery);
+    const wantsStandings = /clasificacion|tabla|puntos|puesto|lider|como va|como esta|posicion|en liga|temporada|racha|ascenso|descenso|playoff/.test(normQuery);
     const wantsStats = /pichichi|goleador|asist|estadistic/.test(normQuery);
     const wantsToday = /hoy|directo|ahora|jornada/.test(normQuery);
+    const isAppGuide = /pizarra|como uso|como sigo|favorit|traduzco|donde veo|cuenta|comparador/.test(normQuery);
+    const wantsPlayer = !isAppGuide && (/en que equipo|donde juega|equipo juega|club juega|jugador|futbolista|trayectoria|edad|posicion/.test(normQuery) || (sortedTeams.length === 0 && tokens.length > 0 && !wantsStandings && !wantsToday));
 
     let requestedLeague = activeLeagueId || 'esp.1';
     if (/2 rfef|segunda rfef|segunda federacion/.test(normQuery)) requestedLeague = 'rfef.2';
@@ -238,17 +290,23 @@ window.FF = window.FF || {};
     else if (/premier/.test(normQuery)) requestedLeague = 'eng.1';
     else if (/laliga|primera division/.test(normQuery)) requestedLeague = 'esp.1';
 
-    const [teamPairs, standingsPair, leaders, homePair] = await Promise.all([
+    const primaryTeamLeague = sortedTeams[0]?.leagueId;
+    const standingsLeague = (primaryTeamLeague && primaryTeamLeague !== 'esp.copa_del_rey') ? primaryTeamLeague : requestedLeague;
+
+    const [teamPairs, standingsPair, leaders, homePair, playerHits] = await Promise.all([
       Promise.all(sortedTeams.slice(0, 2).map((team) =>
         FF.Repo.loadTeamDetail(team.id, team.name, team.leagueId)
           .then((detail) => ({ team, detail }))
           .catch(() => null)
       )),
-      wantsStandings ? FF.Repo.loadStandingsAndGames(requestedLeague).catch(() => null) : Promise.resolve(null),
+      (wantsStandings || sortedTeams.length > 0) ? FF.Repo.loadStandingsAndGames(standingsLeague).catch(() => null) : Promise.resolve(null),
       wantsStats ? FF.Repo.loadLeagueLeaders(requestedLeague).catch(() => null) : Promise.resolve(null),
-      (wantsToday || (sortedTeams.length === 0 && !wantsStandings && !wantsStats))
+      (wantsToday || (sortedTeams.length === 0 && !wantsStandings && !wantsStats && !wantsPlayer))
         ? FF.Repo.loadHomeScoreboard(requestedLeague).catch(() => null)
-        : Promise.resolve(null)
+        : Promise.resolve(null),
+      (wantsPlayer && tokens.length && FF.Repo.searchPlayersEnriched)
+        ? FF.Repo.searchPlayersEnriched(tokens.join(' ')).then((l) => (l || []).slice(0, 3)).catch(() => [])
+        : Promise.resolve([])
     ]);
 
     const validDetails = teamPairs.filter(Boolean);
@@ -282,11 +340,14 @@ window.FF = window.FF || {};
           if (matchedMatches.length < 4) matchedMatches.push(ev);
         });
       } else {
-        lines.push(`Próximos partidos: No hay próximos partidos fechados todavía en el calendario de ${compName}.`);
+        lines.push(`Próximos partidos: No hay próximos partidos fechados todavía en el calendario actual.`);
       }
       if (recent.length) {
         lines.push('Últimos resultados:');
-        recent.slice(0, 3).forEach((ev) => lines.push(formatEventLine(ev)));
+        recent.slice(0, 3).forEach((ev) => {
+          lines.push(formatEventLine(ev));
+          if (!live.length && !upcoming.length && matchedMatches.length < 2) matchedMatches.push(ev);
+        });
       }
       if (detail.squad?.length) {
         const top = [...detail.squad]
@@ -298,10 +359,27 @@ window.FF = window.FF || {};
       lines.push('');
     }
 
-    if (standingsPair && standingsPair[0]) {
+    if (standingsPair && standingsPair[0]?.rows?.length) {
       const st = standingsPair[0];
+      const matchedNorms = sortedTeams.map((t) => ({ norm: normalize(t.name), id: t.id }));
+      const highlighted = st.rows.filter((r) => {
+        const rn = normalize(r.name);
+        return matchedNorms.some((m) => r.id === m.id || rn === m.norm || rn.includes(m.norm) || m.norm.includes(rn));
+      });
+      highlighted.forEach((r) => {
+        lines.push(`POSICIÓN EXACTA DE ${r.name} EN ${FF.Competitions.get(st.leagueId).name}: ${r.rank}º de ${st.rows.length} — ${r.points} pts (${r.played} PJ, ${r.wins}G-${r.draws}E-${r.losses}P, DG ${r.gd})`);
+      });
+      const idxs = new Set();
+      st.rows.slice(0, 8).forEach((_, i) => idxs.add(i));
+      highlighted.forEach((hr) => {
+        const i = st.rows.indexOf(hr);
+        if (i >= 0) {
+          for (let k = Math.max(0, i - 2); k <= Math.min(st.rows.length - 1, i + 2); k++) idxs.add(k);
+        }
+      });
       lines.push(`CLASIFICACIÓN ${FF.Competitions.get(st.leagueId).name} ${st.groupName || ''}:`);
-      (st.rows || []).slice(0, 12).forEach((r) => {
+      [...idxs].sort((a, b) => a - b).forEach((i) => {
+        const r = st.rows[i];
         lines.push(`${r.rank}. ${r.name} — ${r.points} pts (${r.played} PJ, ${r.wins}G-${r.draws}E-${r.losses}P, DG ${r.gd})`);
       });
       lines.push('');
@@ -324,6 +402,15 @@ window.FF = window.FF || {};
       }
     }
 
+    if (playerHits?.length) {
+      lines.push('FUTBOLISTAS ENCONTRADOS EN TIEMPO REAL:');
+      playerHits.forEach((p) => {
+        const compN = FF.Competitions.get(p.defaultLeague).name;
+        lines.push(`- ${p.name}${p.detail ? ` — ${p.detail}` : ''} (${compN})`);
+      });
+      lines.push('');
+    }
+
     if (homePair && Array.isArray(homePair[0]) && homePair[0].length) {
       lines.push(`PARTIDOS DE LA JORNADA EN ${FF.Competitions.get(requestedLeague).name}:`);
       homePair[0].slice(0, 8).forEach((ev) => {
@@ -334,7 +421,8 @@ window.FF = window.FF || {};
 
     const labelParts = [];
     if (validDetails.length) labelParts.push(validDetails.map((d) => d.detail.name).join(', '));
-    if (wantsStandings) labelParts.push(`Clasificación ${FF.Competitions.get(requestedLeague).shortName}`);
+    if (playerHits?.[0]?.name) labelParts.push(playerHits[0].name);
+    if (wantsStandings || sortedTeams.length > 0) labelParts.push(`Clasificación ${FF.Competitions.get(standingsLeague).shortName}`);
     if (wantsStats) labelParts.push('Estadísticas');
 
     const dedupMatches = [];
@@ -350,7 +438,7 @@ window.FF = window.FF || {};
       promptContext: lines.join('\n').trim(),
       matchedTeams: validDetails.map((d) => d.team),
       matchedMatches: dedupMatches.slice(0, 3),
-      contextLabel: labelParts.join(' · '),
+      contextLabel: [...new Set(labelParts)].join(' · '),
       validDetails
     };
   }

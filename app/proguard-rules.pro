@@ -18,3 +18,9 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
 -dontwarn javax.annotation.**
+
+# Firebase AI Logic, App Check & reCAPTCHA Enterprise
+-keep class com.google.firebase.appcheck.** { *; }
+-keep class com.google.android.recaptcha.** { *; }
+-keep class com.google.firebase.ai.** { *; }
+-dontwarn com.google.android.recaptcha.**

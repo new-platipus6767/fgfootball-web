@@ -16,11 +16,22 @@ window.FF = window.FF || {};
   function aiLogoSvg(size = 24, selected = true) {
     const r = Math.round(size * 0.28);
     return `
-      <svg class="ai-logo-svg${selected ? ' selected' : ' unselected'}" width="${size}" height="${size}" viewBox="0 0 64 64" style="border-radius:${r}px;flex-shrink:0;" aria-hidden="true">
-        <rect class="ai-logo-bg" x="2" y="2" width="60" height="60" rx="16" stroke-width="3"></rect>
-        <path class="ai-logo-ia" d="M14 22h7v26h-7zM34.5 22h6.8l9.7 26h-7l-1.8-5.3h-8.5l-1.8 5.3h-6.8L34.5 22zm.7 15h5.4l-2.7-8.2L35.2 37z"></path>
-        <path class="ai-logo-spark" d="M50 10 L51.5 14.5 L56 16 L51.5 17.5 L50 22 L48.5 17.5 L44 16 L48.5 14.5 Z" stroke-width="2" stroke-linejoin="round"></path>
-      </svg>`;
+      <span class="ai-logo-photo${selected ? ' selected' : ' unselected'}" style="width:${size}px;height:${size}px;border-radius:${r}px;" aria-hidden="true">
+        <img src="./assets/ai_logo.jpg" alt="" />
+      </span>`;
+  }
+
+  function formatAiHtml(raw) {
+    const safe = esc(raw || '');
+    return safe
+      .replace(/^###\s+(.+)$/gm, '<strong>$1</strong>')
+      .replace(/^##\s+(.+)$/gm, '<strong>$1</strong>')
+      .replace(/^#\s+(.+)$/gm, '<strong>$1</strong>')
+      .replace(/^\s*[-*]\s+/gm, '• ')
+      .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/`([^`\n]+)`/g, '<strong>$1</strong>')
+      .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
+      .replace(/\*\*/g, '');
   }
 
   function iconSpan(name, filled = false, extraStyle = '') {
@@ -959,7 +970,7 @@ window.FF = window.FF || {};
             ${msg.contextLabel ? `<span class="ai-ctx-pill">${esc(msg.contextLabel)}</span>` : ''}
             ${msg.modelUsed ? `<span class="text-faint" style="margin-left:auto;font-size:11px;">${esc(msg.modelUsed)}</span>` : ''}
           </div>
-          <div class="ai-bubble-text">${esc(msg.text)}</div>
+          <div class="ai-bubble-text">${formatAiHtml(msg.text)}</div>
           ${msg.isError ? `<button class="btn-outlined" style="margin-top:8px;" data-action="retry-ai-last">${iconSpan('refresh', false, 'font-size:16px;')} Reintentar</button>` : ''}
           ${renderAiEntityShortcuts(msg.matchedTeams, msg.matchedMatches, false)}
         </div>`;
@@ -973,27 +984,7 @@ window.FF = window.FF || {};
         </div>
       </div>` : '';
 
-    return `
-      <div class="card" style="border-color:color-mix(in srgb, var(--accent) 40%, transparent);">
-        <div class="row-gap-8" style="gap:12px;">
-          ${aiLogoSvg(44, true)}
-          <div style="flex:1;min-width:0;">
-            <h2 class="screen-title" style="font-size:22px;">Asistente IA</h2>
-            <p class="screen-sub" style="margin-top:2px;">Horarios en directo (ej. Pucela, Barça, Atleti) y guía completa de FGFootBall · ${esc(activeComp.name)}</p>
-          </div>
-          ${state.aiChatMessages.length ? `<button class="icon-btn" data-action="clear-ai-chat" title="Limpiar chat" aria-label="Limpiar chat">${iconSpan('delete_sweep')}</button>` : ''}
-        </div>
-      </div>
-
-      ${(msgsHtml || loadingHtml) ? `<div class="col-gap-10">${msgsHtml}${loadingHtml}</div>` : ''}
-
-      <form id="aiChatForm" class="card ai-composer">
-        <input id="aiChatInput" class="input-box" type="text" placeholder="Pregunta por un partido (ej. ¿cuándo juega el Pucela?) o cómo usar la app..." value="${esc(state.aiTabInput)}" ${state.aiChatLoading ? 'disabled' : ''} />
-        <button type="submit" class="btn-primary ai-send-btn" ${state.aiChatLoading ? 'disabled' : ''} aria-label="Enviar pregunta">
-          ${iconSpan('send', false, 'font-size:19px;')}
-        </button>
-      </form>
-
+    const promptsHtml = (!state.aiChatMessages.length && !state.aiChatLoading) ? `
       <div class="col-gap-10" style="gap:8px;">
         <div class="text-accent" style="font-size:12.5px;font-weight:700;">Fútbol en directo y horarios</div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
@@ -1002,6 +993,34 @@ window.FF = window.FF || {};
         <div class="text-muted" style="font-size:12.5px;font-weight:700;margin-top:4px;">Preguntas sobre cómo usar la app</div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
           ${appGuidePrompts.map((p) => `<button class="ai-prompt-chip" data-action="ask-ai-quick" data-prompt="${esc(p)}" ${state.aiChatLoading ? 'disabled' : ''}>${iconSpan('help_outline', false, 'font-size:15px;color:var(--accent);')}<span>${esc(p)}</span></button>`).join('')}
+        </div>
+      </div>` : '';
+
+    return `
+      <div class="ai-screen-wrap">
+        <img class="ai-screen-bg" src="./assets/ai_bg.png" alt="" aria-hidden="true" />
+        <div class="ai-screen-fg">
+          <div class="card" style="border-color:color-mix(in srgb, var(--accent) 40%, transparent);">
+            <div class="row-gap-8" style="gap:12px;">
+              ${aiLogoSvg(44, true)}
+              <div style="flex:1;min-width:0;">
+                <h2 class="screen-title" style="font-size:22px;">Asistente IA</h2>
+                <p class="screen-sub" style="margin-top:2px;">Horarios en directo (ej. Pucela, Barça, Atleti) y guía completa de FGFootBall · ${esc(activeComp.name)}</p>
+              </div>
+              ${state.aiChatMessages.length ? `<button class="icon-btn" data-action="clear-ai-chat" title="Limpiar chat" aria-label="Limpiar chat">${iconSpan('delete_sweep')}</button>` : ''}
+            </div>
+          </div>
+
+          ${promptsHtml}
+
+          ${(msgsHtml || loadingHtml) ? `<div class="col-gap-10">${msgsHtml}${loadingHtml}</div>` : ''}
+
+          <form id="aiChatForm" class="card ai-composer">
+            <input id="aiChatInput" class="input-box" type="text" placeholder="Pregunta por un partido (ej. ¿cuándo juega el Pucela?) o cómo usar la app..." value="${esc(state.aiTabInput)}" ${state.aiChatLoading ? 'disabled' : ''} />
+            <button type="submit" class="btn-primary ai-send-btn" ${state.aiChatLoading ? 'disabled' : ''} aria-label="Enviar pregunta">
+              ${iconSpan('send', false, 'font-size:19px;')}
+            </button>
+          </form>
         </div>
       </div>`;
   }
@@ -1905,7 +1924,7 @@ window.FF = window.FF || {};
         } else {
           bodyHtml = `
             ${s.contextLabel ? `<div><span class="ai-ctx-pill">Datos en directo: ${esc(s.contextLabel)}</span></div>` : ''}
-            <div class="ai-bubble-text">${esc(s.text || '')}</div>
+            <div class="ai-bubble-text">${formatAiHtml(s.text || '')}</div>
             ${renderAiEntityShortcuts(s.matchedTeams, s.matchedMatches, true)}`;
         }
         modals.push(`

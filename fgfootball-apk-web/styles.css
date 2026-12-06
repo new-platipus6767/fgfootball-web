@@ -1764,6 +1764,44 @@ button {
 }
 
 /* AI Assistant UI (Search AI Menu & IA Tab) */
+.ai-screen-wrap {
+  position: relative;
+  min-height: calc(100vh - 180px);
+}
+
+.ai-screen-bg {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(76vw, 420px);
+  height: auto;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  opacity: 0.42;
+  pointer-events: none;
+  z-index: 0;
+}
+
+[data-theme="light"] .ai-screen-bg {
+  opacity: 0.20;
+}
+
+.ai-screen-fg {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ai-screen-fg .card,
+.ai-screen-fg .ai-bubble-bot:not(.error),
+.ai-screen-fg .ai-prompt-chip {
+  background: var(--surface-88);
+  backdrop-filter: blur(8px);
+}
+
 .ai-badge-box {
   width: 44px;
   height: 44px;
@@ -1903,42 +1941,28 @@ button {
   text-align: left;
 }
 
-/* Custom Red/White & Red/Black AI Logo */
-.ai-logo-svg.selected .ai-logo-bg {
-  fill: var(--accent);
-  stroke: #090D18;
+/* Custom AI Photo Logo */
+.ai-logo-photo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #F3F6FE;
+  border: 1.4px solid var(--line-strong);
+  box-sizing: border-box;
 }
 
-.ai-logo-svg.selected .ai-logo-ia {
-  fill: #FFFFFF;
+.ai-logo-photo.selected {
+  border-color: var(--accent);
 }
 
-.ai-logo-svg.selected .ai-logo-spark {
-  fill: #FFFFFF;
-  stroke: #090D18;
-}
-
-.ai-logo-svg.unselected .ai-logo-bg {
-  fill: #090D18;
-  stroke: var(--accent);
-}
-
-.ai-logo-svg.unselected .ai-logo-ia {
-  fill: var(--accent);
-}
-
-.ai-logo-svg.unselected .ai-logo-spark {
-  fill: var(--accent);
-  stroke: none;
-}
-
-[data-theme="light"] .ai-logo-svg.unselected .ai-logo-bg {
-  fill: #FFFFFF;
-  stroke: var(--accent);
-}
-
-[data-theme="light"] .ai-logo-svg.unselected .ai-logo-ia {
-  fill: #090D18;
+.ai-logo-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.24);
+  display: block;
 }
 
 /* App Accent Color Picker */

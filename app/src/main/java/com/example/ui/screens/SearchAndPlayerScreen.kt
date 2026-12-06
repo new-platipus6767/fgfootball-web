@@ -63,6 +63,9 @@ fun SearchScreen(
     bottomContentPadding: Dp = 96.dp
 ) {
     val colors = FgThemeTokens.colors
+    val startVoiceSearch = rememberVoiceToTextLauncher { spoken ->
+        onQueryChange(spoken)
+    }
     val suggestions = remember {
         listOf(
             "Lamine Yamal", "Kylian Mbappé", "Vinícius Júnior", "Jude Bellingham",
@@ -115,6 +118,18 @@ fun SearchScreen(
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.accent) },
                 trailingIcon = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = startVoiceSearch,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("search_voice_input_button")
+                        ) {
+                            Icon(
+                                imageVector = FgIcons.Mic,
+                                contentDescription = stringResource(id = R.string.ai_voice_input),
+                                tint = colors.accent
+                            )
+                        }
                         if (query.trim().length >= 2) {
                             IconButton(
                                 onClick = { onAskAi(query.trim()) },
@@ -122,7 +137,8 @@ fun SearchScreen(
                             ) {
                                 FgAiLogo(
                                     size = 24.dp,
-                                    selected = true
+                                    selected = true,
+                                    contentDescription = stringResource(id = R.string.ai_ask_cta)
                                 )
                             }
                         }

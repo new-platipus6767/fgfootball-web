@@ -1,7 +1,6 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,11 +20,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.graphics.Bitmap
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -366,81 +371,40 @@ fun FgFloatingBottomDock(
 fun FgAiLogo(
     size: Dp = 24.dp,
     selected: Boolean = true,
+    contentDescription: String? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = FgThemeTokens.colors
     val cornerRadius = size * 0.28f
-    val badgeBg = if (selected) {
-        colors.accent
-    } else if (colors.isDark) {
-        Color(0xFF090D18)
+    val borderColor = if (selected) colors.accent else colors.lineStrong
+    val borderWidth = if (selected) {
+        if (size >= 30.dp) 1.8.dp else 1.4.dp
     } else {
-        Color(0xFFFFFFFF)
+        1.dp
     }
-    val innerStroke = if (selected) {
-        Color(0xFF090D18).copy(alpha = 0.85f)
-    } else {
-        colors.accent
-    }
-    val letterColor = if (selected) {
-        Color.White
-    } else if (colors.isDark) {
-        colors.accent
-    } else {
-        Color(0xFF090D18)
-    }
-    val sparkColor = if (selected) Color.White else colors.accent
 
     Box(
         modifier = modifier
             .size(size)
             .clip(RoundedCornerShape(cornerRadius))
-            .background(badgeBg)
+            .background(Color(0xFFF3F6FE))
             .border(
-                width = if (size >= 30.dp) 1.6.dp else 1.2.dp,
-                color = innerStroke,
+                width = borderWidth,
+                color = borderColor,
                 shape = RoundedCornerShape(cornerRadius)
             ),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = this.size.width
-            val h = this.size.height
-            // 4-point AI star spark in top-right corner
-            val cx = w * 0.78f
-            val cy = h * 0.24f
-            val rOuter = w * 0.14f
-            val rInner = w * 0.045f
-            val spark = Path().apply {
-                moveTo(cx, cy - rOuter)
-                lineTo(cx + rInner, cy - rInner)
-                lineTo(cx + rOuter, cy)
-                lineTo(cx + rInner, cy + rInner)
-                lineTo(cx, cy + rOuter)
-                lineTo(cx - rInner, cy + rInner)
-                lineTo(cx - rOuter, cy)
-                lineTo(cx - rInner, cy - rInner)
-                close()
-            }
-            if (selected) {
-                drawPath(
-                    path = spark,
-                    color = Color(0xFF090D18),
-                    style = Stroke(width = w * 0.055f)
-                )
-            }
-            drawPath(path = spark, color = sparkColor)
-        }
-        Text(
-            text = "IA",
-            color = letterColor,
-            fontFamily = BarlowCondensedFontFamily,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = (size.value * 0.50f).sp,
-            lineHeight = (size.value * 0.54f).sp,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.padding(end = size * 0.08f, top = size * 0.05f)
+        Image(
+            painter = painterResource(id = R.drawable.ic_fg_ai_photo),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = 1.24f
+                    scaleY = 1.24f
+                }
         )
     }
 }
@@ -841,6 +805,49 @@ fun EmptyOrErrorCard(
                 ) {
                     Text(stringResource(id = R.string.retry), color = colors.accent)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun rememberVoiceToTextLauncher(
+    promptText: String = stringResource(id = R.string.ai_voice_prompt),
+    onTranscribed: (String) -> Unit
+): () -> Unit {
+    val context = LocalContext.current
+    val currentOnTranscribed by rememberUpdatedState(onTranscribed)
+    val unavailableMessage = stringResource(id = R.string.voice_not_available)
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+            if (!spoken.isNullOrBlank()) {
+                currentOnTranscribed(spoken)
+            }
+        }
+    }
+
+    return remember(context, promptText, unavailableMessage) {
+        {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                )
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "es-ES")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, promptText)
+            }
+            try {
+                speechLauncher.launch(intent)
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(context, unavailableMessage, Toast.LENGTH_SHORT).show()
             }
         }
     }

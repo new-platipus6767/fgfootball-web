@@ -19,6 +19,7 @@ import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
+import com.google.firebase.appcheck.FirebaseAppCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -28,8 +29,11 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -131,6 +135,11 @@ class FgAiAssistantService(
 
         val CLUB_NICKNAMES: List<Pair<String, String>> = listOf(
             "pucela" to "Real Valladolid",
+            "el pueda" to "Real Valladolid",
+            "del pueda" to "Real Valladolid",
+            "al pueda" to "Real Valladolid",
+            "puzela" to "Real Valladolid",
+            "pusela" to "Real Valladolid",
             "blanquivioletas" to "Real Valladolid",
             "valladolid" to "Real Valladolid",
             "atleti" to "Atlético Madrid",
@@ -226,26 +235,21 @@ class FgAiAssistantService(
         content {
             text(
                 """
-                Eres el Asistente IA oficial integrado dentro de FGFootBall.
-                Responde siempre en español claro, directo y útil (con emojis discretos solo si ayudan a leer fechas o resultados).
+                Eres el Asistente IA oficial de FGFootBall. Responde SIEMPRE en español, muy directo, breve y fácil de entender.
 
-                TIENES DOS MISIONES PRINCIPALES:
-                1. RESPONDER SOBRE FÚTBOL EN TIEMPO REAL usando los [DATOS EN DIRECTO DE FGFOOTBALL] que te adjuntamos en cada consulta:
-                   - Si preguntan "¿cuándo juega el Pucela?", "¿cuándo juega el Valladolid?", "próximo partido del Madrid", "a qué hora juega el Barça", etc., prioriza las fechas, horas (hora peninsular española), rivales, estadio y competición que aparecen en [DATOS EN DIRECTO DE FGFOOTBALL].
-                   - Si hay un partido EN DIRECTO, indícalo primero con el marcador y minuto.
-                   - Si hay PRÓXIMOS PARTIDOS, muestra el próximo encuentro destacado (fecha, hora, rival, local/visitante, competición y estadio) y, si hay más próximos, añade los 1-2 siguientes.
-                   - Si no aparece ningún próximo partido programado en la ventana actual del calendario, dilo honestamente y menciona su último resultado y posición actual.
-                   - Nunca inventes horarios ni marcadores que no estén en los datos reales.
+                REGLAS DE ESTILO (OBLIGATORIAS):
+                - Máximo 2 a 4 líneas cortas o viñetas breves (•). Cero rodeos, cero introducciones ni despedidas largas.
+                - Empieza directamente con el dato exacto que pide el usuario.
+                - Usa los [DATOS EN DIRECTO DE FGFOOTBALL] cuando existan (equipos, jugadores, partidos, horarios en hora peninsular española, resultados y clasificación). Si no hay próximo partido fechado o falta un dato, dilo en una línea corta sin relleno ni tutoriales.
+                - Nunca inventes horarios, resultados ni fichajes.
+                - Solo explica pestañas o menús de la app si el usuario pregunta cómo usar FGFootBall.
 
-                2. EXPLICAR CÓMO USAR CUALQUIER PARTE DE LA APP FGFOOTBALL:
-                   - Barra inferior (o barra lateral en tablet):
-                     * Inicio: resumen con partidos en directo, partidos de la jornada y accesos rápidos. Incluye arriba las subsecciones: Inicio, Resultados (filtro por fecha y estado: Todos, En directo, Finalizados, Próximos, Mis equipos), Clasificación (1ª División EA Sports, 2ª División Hypermotion, 1ª RFEF Grupos 1 y 2, y 2ª RFEF Grupos 1 al 5), Selecciones (Mundial, Nations League, Eurocopa, Copa América, Clasif. Mundial y Amistosos), Estadísticas (Pichichis/goleadores y asistentes), Noticias (con selector rápido ES / EN para traducir al español o leer en inglés y botón guardar), Fichajes (mercado + botón para publicar tus propios rumores), y Fútbol Base (categorías y clubes de Castilla y León RFCyLF).
-                     * Selector superior de competición: arriba a la derecha permite cambiar entre LaLiga EA Sports (que engloba 1ª, 2ª, 1ª RFEF y 2ª RFEF), Copa del Rey, Liga F, Premier, Bundesliga, Serie A, Ligue 1, Champions, Europa League y Selecciones.
-                     * Buscar: busca jugadores (ficha completa con foto, estadísticas por temporada y trayectoria), clubes, selecciones o pregunta directamente a la IA con el botón "Preguntar a la IA".
-                     * IA (esta pestaña): chat con memoria de la conversación para consultar partidos, horarios, clasificaciones o dudas de la app.
-                     * Favoritos: equipos seguidos, jugadores seguidos y noticias guardadas. Para seguir un club o jugador abre su ficha y pulsa "Seguir".
-                     * Cuenta: perfil, inicio de sesión con Google (sincronización en la nube) o correo, tema Oscuro/Claro/Sistema, liga por defecto y configuración de alertas de gol.
-                     * Plus: Pizarra táctica (elige formación, mueve fichas, guarda/carga alineaciones), Stats avanzadas, Comparador (enfrenta dos futbolistas lado a lado) e Históricas (clasificaciones de temporadas pasadas).
+                GUÍA BREVE DE LA APP (solo si preguntan cómo usarla):
+                - Inicio: directos, jornada y subsecciones arriba (Resultados, Clasificación con 1ª/2ª/1ª RFEF/2ª RFEF, Selecciones, Estadísticas, Noticias ES/EN, Fichajes y Fútbol Base RFCyLF). Selector superior cambia la competición.
+                - Buscar: jugadores, clubes y botón Preguntar a la IA.
+                - Favoritos: equipos, jugadores y noticias guardadas (botón Seguir en su ficha).
+                - Cuenta: sesión Google/correo, tema y alertas de gol.
+                - Plus: Pizarra táctica, Stats avanzadas, Comparador e Históricas.
                 """.trimIndent()
             )
         }
@@ -258,7 +262,7 @@ class FgAiAssistantService(
                 thinkingConfig = thinkingConfig {
                     thinkingLevel = level
                 }
-                maxOutputTokens = 2048
+                maxOutputTokens = 900
             },
             systemInstruction = systemInstructionContent
         )
@@ -270,6 +274,30 @@ class FgAiAssistantService(
 
     private val fallbackModel by lazy {
         createModel(modelName = "gemini-3.5-flash-lite", level = ThinkingLevel.MINIMAL)
+    }
+
+    private fun isAppCheckFailure(e: Exception): Boolean {
+        val message = e.message.orEmpty().lowercase()
+        return "app check" in message || "appcheck" in message
+    }
+
+    private suspend fun refreshAppCheckTokenForce() {
+        withTimeoutOrNull(8_000L) {
+            suspendCancellableCoroutine<Unit> { cont ->
+                runCatching {
+                    FirebaseAppCheck.getInstance()
+                        .getAppCheckToken(true)
+                        .addOnSuccessListener {
+                            if (cont.isActive) cont.resume(Unit)
+                        }
+                        .addOnFailureListener {
+                            if (cont.isActive) cont.resume(Unit)
+                        }
+                }.onFailure {
+                    if (cont.isActive) cont.resume(Unit)
+                }
+            }
+        }
     }
 
     private fun isTransientAiFailure(e: Exception): Boolean {
@@ -298,10 +326,27 @@ class FgAiAssistantService(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (!isTransientAiFailure(e)) {
+            if (isAppCheckFailure(e)) {
+                Log.w(TAG, "App Check token failure; forcing refresh and retrying once", e)
+                refreshAppCheckTokenForce()
+                try {
+                    return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModel) }
+                } catch (retryErr: TimeoutCancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    Log.w(TAG, "Primary retry after App Check refresh timed out; falling back", retryErr)
+                } catch (retryErr: CancellationException) {
+                    throw retryErr
+                } catch (retryErr: Exception) {
+                    if (!isTransientAiFailure(retryErr)) {
+                        throw retryErr
+                    }
+                    Log.w(TAG, "Primary retry hit transient error; falling back", retryErr)
+                }
+            } else if (!isTransientAiFailure(e)) {
                 throw e
+            } else {
+                Log.w(TAG, "Primary model hit transient error; falling back", e)
             }
-            Log.w(TAG, "Primary model hit transient error; falling back", e)
         }
         return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
     }
@@ -494,6 +539,50 @@ class FgAiAssistantService(
             }
         }
 
+        // Fuzzy fallback for keyboard autocorrects / typos (e.g. "pueda" -> "pucela", "barsa" -> "barca")
+        if (candidates.isEmpty() && tokens.isNotEmpty()) {
+            val fuzzyCanonicals = mutableListOf<String>()
+            for (tok in tokens) {
+                if (tok.length < 4) continue
+                val hasTeamArticle = normQuery.contains("el $tok") ||
+                    normQuery.contains("del $tok") ||
+                    normQuery.contains("al $tok")
+                val maxDist = if (tok.length >= 5 && hasTeamArticle) 2 else 1
+                var bestDist = Int.MAX_VALUE
+                var bestCanonical: String? = null
+                for ((alias, canonical) in CLUB_NICKNAMES) {
+                    if (alias.contains(' ') || alias.length < 4) continue
+                    if (kotlin.math.abs(tok.length - alias.length) > maxDist) continue
+                    val dist = editDistance(tok, alias)
+                    if (dist <= maxDist && (hasTeamArticle || tok[0] == alias[0]) && dist < bestDist) {
+                        bestDist = dist
+                        bestCanonical = canonical
+                    }
+                }
+                if (bestCanonical != null) {
+                    fuzzyCanonicals.add(bestCanonical)
+                }
+            }
+            if (fuzzyCanonicals.isNotEmpty()) {
+                for (team in catalogSource) {
+                    if (team.isYouth) continue
+                    val tName = normalize(team.name)
+                    val tShort = normalize(team.shortName)
+                    for (canonical in fuzzyCanonicals) {
+                        val cNorm = normalize(canonical)
+                        if (tName == cNorm || tShort == cNorm || tName.contains(cNorm)) {
+                            val leagueBonus = when (team.leagueId) {
+                                "esp.1", "esp.2", "rfef.1", "rfef.2" -> 8
+                                "esp.copa_del_rey" -> 2
+                                else -> 4
+                            }
+                            considerTeam(team, 85 + leagueBonus)
+                        }
+                    }
+                }
+            }
+        }
+
         // Fallback live search if user typed a club/nickname not in local catalog
         if (candidates.isEmpty() && (aliasMatches.isNotEmpty() || tokens.isNotEmpty())) {
             val probe = aliasMatches.firstOrNull() ?: tokens.joinToString(" ")
@@ -518,7 +607,10 @@ class FgAiAssistantService(
         }
 
         val wantsStandings = normQuery.contains("clasificacion") || normQuery.contains("tabla") ||
-            normQuery.contains("puntos") || normQuery.contains("puesto") || normQuery.contains("lider")
+            normQuery.contains("puntos") || normQuery.contains("puesto") || normQuery.contains("lider") ||
+            normQuery.contains("como va") || normQuery.contains("como esta") || normQuery.contains("posicion") ||
+            normQuery.contains("en liga") || normQuery.contains("temporada") || normQuery.contains("racha") ||
+            normQuery.contains("ascenso") || normQuery.contains("descenso") || normQuery.contains("playoff")
         val wantsStats = normQuery.contains("pichichi") || normQuery.contains("goleador") ||
             normQuery.contains("asist") || normQuery.contains("estadistic")
         val wantsToday = normQuery.contains("hoy") || normQuery.contains("directo") ||
@@ -534,15 +626,80 @@ class FgAiAssistantService(
             else -> activeLeagueId
         }
 
-        val standingsDeferred = if (wantsStandings) {
-            async { runCatching { repository.loadStandingsAndGames(requestedLeague) }.getOrNull() }
+        val primaryTeamLeague = sortedTeams.firstOrNull()?.leagueId
+        val standingsLeague = primaryTeamLeague?.takeIf { it.isNotBlank() && it != "esp.copa_del_rey" } ?: requestedLeague
+
+        val standingsDeferred = if (wantsStandings || sortedTeams.isNotEmpty()) {
+            async {
+                runCatching {
+                    if (standingsLeague.startsWith("rfef")) {
+                        val bundle = repository.rfef.loadRfefSeason(standingsLeague)
+                        val targetTeam = sortedTeams.firstOrNull()
+                        val matchingGroup = if (targetTeam != null) {
+                            bundle.tablesByGroup.entries.firstOrNull { (_, rows) ->
+                                rows.any {
+                                    it.id == targetTeam.id || normalize(it.name) == normalize(targetTeam.name)
+                                }
+                            }
+                        } else null
+                        val groupNum = matchingGroup?.key ?: 1
+                        val rows = matchingGroup?.value ?: bundle.tablesByGroup[1].orEmpty()
+                        com.example.data.model.StandingsResult(
+                            leagueId = standingsLeague,
+                            seasonDisplay = "2026–27",
+                            groupName = "Grupo $groupNum",
+                            rows = rows,
+                            isFallback = bundle.isFallback,
+                            updatedAt = bundle.updatedAt
+                        )
+                    } else {
+                        repository.loadStandingsAndGames(standingsLeague).first
+                    }
+                }.getOrNull()
+            }
+        } else null
+
+        val isAppGuideQuestion = normQuery.contains("pizarra") || normQuery.contains("como uso") ||
+            normQuery.contains("como sigo") || normQuery.contains("favorit") ||
+            normQuery.contains("traduzco") || normQuery.contains("donde veo") ||
+            normQuery.contains("cuenta") || normQuery.contains("comparador")
+        val wantsPlayer = !isAppGuideQuestion && (
+            normQuery.contains("en que equipo") || normQuery.contains("donde juega") ||
+                normQuery.contains("equipo juega") || normQuery.contains("club juega") ||
+                normQuery.contains("jugador") || normQuery.contains("futbolista") ||
+                normQuery.contains("trayectoria") || normQuery.contains("edad") ||
+                normQuery.contains("posicion") ||
+                (sortedTeams.isEmpty() && tokens.isNotEmpty() && !wantsStandings && !wantsToday)
+        )
+
+        val playerDeferred = if (wantsPlayer && tokens.isNotEmpty()) {
+            async {
+                runCatching {
+                    val probe = tokens.joinToString(" ")
+                    val hits = repository.searchPlayersEnriched(probe).take(3)
+                    val top = hits.firstOrNull()
+                    val profile = if (top != null) {
+                        withTimeoutOrNull(4_000L) {
+                            runCatching {
+                                repository.openPlayer(
+                                    playerId = top.id,
+                                    name = top.name,
+                                    leagueHint = top.defaultLeague,
+                                    clubNameHint = top.detail
+                                )
+                            }.getOrNull()
+                        }
+                    } else null
+                    hits to profile
+                }.getOrNull()
+            }
         } else null
 
         val leadersDeferred = if (wantsStats) {
             async { runCatching { repository.loadLeadersForLeague(requestedLeague) }.getOrNull() }
         } else null
 
-        val homeDeferred = if (wantsToday || (sortedTeams.isEmpty() && !wantsStandings && !wantsStats)) {
+        val homeDeferred = if (wantsToday || (sortedTeams.isEmpty() && !wantsStandings && !wantsStats && !wantsPlayer)) {
             async { runCatching { repository.loadHomeScoreboard(requestedLeague) }.getOrNull() }
         } else null
 
@@ -570,6 +727,11 @@ class FgAiAssistantService(
             if (detail.standingSummary.isNotBlank()) {
                 contextSb.appendLine("Situación en tabla: ${detail.standingSummary}")
             }
+            val ts = detail.teamStats
+            if (ts != null && ts.played > 0) {
+                val formStr = if (ts.form.isNotEmpty()) " · Últimos 5: ${ts.form.joinToString("-")}" else ""
+                contextSb.appendLine("Balance temporada: ${ts.played} PJ (${ts.wins}G-${ts.draws}E-${ts.losses}P), ${ts.goalsFor} GF / ${ts.goalsAgainst} GC (DG ${ts.goalDiff})$formStr")
+            }
             val live = detail.events.filter { it.state == MatchState.LIVE }
             val upcoming = detail.events
                 .filter { it.state == MatchState.PRE || (it.state == MatchState.UNKNOWN && it.epochMs > System.currentTimeMillis()) }
@@ -592,11 +754,16 @@ class FgAiAssistantService(
                     if (matchedMatches.size < 4) matchedMatches.add(it)
                 }
             } else {
-                contextSb.appendLine("Próximos partidos: No hay próximos partidos fechados todavía en el calendario de $compName.")
+                contextSb.appendLine("Próximos partidos: No hay próximos partidos fechados todavía en el calendario actual.")
             }
             if (recent.isNotEmpty()) {
                 contextSb.appendLine("Últimos resultados:")
-                recent.take(3).forEach { contextSb.appendLine(formatEventLine(it)) }
+                recent.take(3).forEach {
+                    contextSb.appendLine(formatEventLine(it))
+                    if (live.isEmpty() && upcoming.isEmpty() && matchedMatches.size < 2) {
+                        matchedMatches.add(it)
+                    }
+                }
             }
             if (detail.squad.isNotEmpty()) {
                 val topPlayers = detail.squad.sortedByDescending { it.stats.goals ?: 0 }.take(5)
@@ -609,12 +776,41 @@ class FgAiAssistantService(
             contextSb.appendLine()
         }
 
-        standingsDeferred?.await()?.first?.let { st ->
-            contextSb.appendLine("CLASIFICACIÓN ${Competitions.get(st.leagueId).name} ${st.groupName}:")
-            st.rows.take(12).forEach { r ->
-                contextSb.appendLine("${r.rank}. ${r.name} — ${r.points} pts (${r.played} PJ, ${r.wins}G-${r.draws}E-${r.losses}P, DG ${r.gd})")
+        standingsDeferred?.await()?.let { st ->
+            if (st.rows.isNotEmpty()) {
+                val matchedNorms = sortedTeams.map { normalize(it.name) to it.id }
+                val highlightedRows = st.rows.filter { r ->
+                    val rNorm = normalize(r.name)
+                    matchedNorms.any { (mNorm, mId) ->
+                        r.id == mId || rNorm == mNorm || rNorm.contains(mNorm) || mNorm.contains(rNorm)
+                    }
+                }
+                highlightedRows.forEach { r ->
+                    val note = if (r.noteDescription.isNotBlank()) " [${r.noteDescription}]" else ""
+                    contextSb.appendLine(
+                        "POSICIÓN EXACTA DE ${r.name} EN ${Competitions.get(st.leagueId).name}: " +
+                            "${r.rank}º de ${st.rows.size} — ${r.points} pts (${r.played} PJ, ${r.wins}G-${r.draws}E-${r.losses}P, ${r.gf} GF, ${r.ga} GC, DG ${r.gd})$note"
+                    )
+                }
+
+                contextSb.appendLine("CLASIFICACIÓN ${Competitions.get(st.leagueId).name} ${st.groupName}:")
+                val indicesToShow = linkedSetOf<Int>()
+                st.rows.indices.take(8).forEach { indicesToShow.add(it) }
+                highlightedRows.forEach { hr ->
+                    val idx = st.rows.indexOf(hr)
+                    if (idx >= 0) {
+                        ((idx - 2).coerceAtLeast(0)..(idx + 2).coerceAtMost(st.rows.lastIndex)).forEach {
+                            indicesToShow.add(it)
+                        }
+                    }
+                }
+                indicesToShow.sorted().forEach { idx ->
+                    val r = st.rows[idx]
+                    val note = if (r.noteDescription.isNotBlank()) " [${r.noteDescription}]" else ""
+                    contextSb.appendLine("${r.rank}. ${r.name} — ${r.points} pts (${r.played} PJ, ${r.wins}G-${r.draws}E-${r.losses}P, DG ${r.gd})$note")
+                }
+                contextSb.appendLine()
             }
-            contextSb.appendLine()
         }
 
         leadersDeferred?.await()?.let { ld ->
@@ -634,6 +830,37 @@ class FgAiAssistantService(
             }
         }
 
+        val playerPair = playerDeferred?.await()
+        playerPair?.let { (hits, profile) ->
+            if (hits.isNotEmpty()) {
+                contextSb.appendLine("FUTBOLISTAS ENCONTRADOS EN TIEMPO REAL:")
+                hits.forEach { p ->
+                    val detailPart = if (p.detail.isNotBlank()) " — ${p.detail}" else ""
+                    contextSb.appendLine("- ${p.name}$detailPart (${Competitions.get(p.defaultLeague).name})")
+                }
+                if (profile != null) {
+                    val statsPart = profile.stats?.let { st ->
+                        listOfNotNull(
+                            st.matches?.let { "$it PJ" },
+                            st.goals?.let { "$it goles" },
+                            st.assists?.let { "$it asistencias" }
+                        ).joinToString(", ")
+                    }.orEmpty()
+                    val summary = listOfNotNull(
+                        profile.clubName.takeIf { it.isNotBlank() }?.let { "Club actual: $it" },
+                        profile.position.takeIf { it.isNotBlank() }?.let { "Posición: $it" },
+                        profile.nationality.takeIf { it.isNotBlank() }?.let { "Nacionalidad: $it" },
+                        profile.age?.let { "Edad: $it años" },
+                        statsPart.takeIf { it.isNotBlank() }?.let { "Temporada: $it" }
+                    ).joinToString(" · ")
+                    if (summary.isNotBlank()) {
+                        contextSb.appendLine("FICHA ACTUAL (${profile.name}): $summary")
+                    }
+                }
+                contextSb.appendLine()
+            }
+        }
+
         homeDeferred?.await()?.first?.let { events ->
             if (events.isNotEmpty()) {
                 contextSb.appendLine("PARTIDOS DE LA JORNADA EN ${Competitions.get(requestedLeague).name}:")
@@ -646,9 +873,10 @@ class FgAiAssistantService(
 
         val label = buildList {
             if (teamDetails.isNotEmpty()) add(teamDetails.joinToString(", ") { it.second.name })
-            if (wantsStandings) add("Clasificación ${Competitions.get(requestedLeague).shortName}")
+            playerPair?.first?.firstOrNull()?.let { add(it.name) }
+            if (wantsStandings || sortedTeams.isNotEmpty()) add("Clasificación ${Competitions.get(standingsLeague).shortName}")
             if (wantsStats) add("Estadísticas")
-        }.joinToString(" · ")
+        }.distinct().joinToString(" · ")
 
         GroundedFootballContext(
             promptContext = contextSb.toString().trim(),
@@ -656,6 +884,25 @@ class FgAiAssistantService(
             matchedMatches = matchedMatches.distinctBy { it.id }.take(3),
             contextLabel = label
         )
+    }
+
+    private fun editDistance(a: String, b: String): Int {
+        val m = a.length
+        val n = b.length
+        if (m == 0) return n
+        if (n == 0) return m
+        val dp = IntArray(n + 1) { it }
+        for (i in 1..m) {
+            var prev = dp[0]
+            dp[0] = i
+            for (j in 1..n) {
+                val temp = dp[j]
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                dp[j] = minOf(dp[j] + 1, dp[j - 1] + 1, prev + cost)
+                prev = temp
+            }
+        }
+        return dp[n]
     }
 
     private fun normalize(raw: String): String =
